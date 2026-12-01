@@ -2,6 +2,8 @@
 
 [![Open your Home Assistant instance and open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=jonathan-shc&repository=fichero-printer&category=integration)
 
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+
 Web GUI, Python CLI, and protocol documentation for the Fichero D11s thermal label printer.
 
 Blog post: [Reverse Engineering Action's Cheap Fichero Labelprinter](https://blog.dbuglife.com/reverse-engineering-fichero-label-printer/)

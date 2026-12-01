@@ -1,0 +1,79 @@
+# Changelog
+
+Changes to the Home Assistant integration `fichero_printer` in this fork.
+Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
+
+## 0.4.1 – 2026-12-01
+
+### Added
+- Alignment for content that does not fill the label: `align` (`left`,
+  `center`, `right`) and `valign` (`top`, `middle`, `bottom`) on
+  `fichero_printer.print_label` and in the preview. Lines of multi-line text
+  follow the horizontal alignment.
+- Alignment buttons in the card; the choice is remembered in the browser.
+
+### Changed
+- The Wi-Fi security option `WPA` is labelled "WPA2/WPA3", since it covers
+  WPA, WPA2 and WPA3 networks.
+
+## 0.4.0 – 2026-12-01
+
+### Added
+- Battery sensor and binary sensors for charging, paper out and cover open.
+- Battery level and charging state in the card header.
+- Printer state is read on connect, after each print and every 60 seconds
+  while connected.
+
+## 0.3.3 – 2026-12-01
+
+### Fixed
+- Images loaded from a URL could be cut off ("image file is truncated").
+
+## 0.3.2 – 2026-12-01
+
+### Added
+- Wi-Fi QR codes: a Wi-Fi button in the card (with network name
+  suggestions from Wi-Fi sensors) and the `wifi_ssid`, `wifi_password`,
+  `wifi_security` and `wifi_hidden` fields on `print_label`.
+
+## 0.3.1 – 2026-12-01
+
+### Added
+- Icon picker in the card with printed previews, Material Design Icons and
+  Material Symbols, and German search terms.
+
+## 0.3.0 – 2026-12-01
+
+### Added
+- Image printing from the card, a URL, a `/local/` or allowed file, or a
+  camera or image entity, with dithering on or off. `[img]` places the
+  image within the text.
+
+## 0.2.2 – 2026-11-26
+
+### Added
+- Gap calibration as a button and as the `fichero_printer.calibrate_gap`
+  action, for printers that feed blank labels.
+
+## 0.2.1 – 2026-11-26
+
+### Added
+- Print offset, label length and density as entities, so they can be
+  changed from a dashboard or an automation.
+
+## 0.2.0 – 2026-11-26
+
+### Added
+- Inline icons (`[mdi:…]`, `[m3o:…]`), emoji, QR codes (`[qr:…]`) and
+  Code 128 barcodes (`[barcode:…]`).
+- Card with live preview, favourites and German translation.
+- Options for print offset, density and label length.
+
+### Changed
+- The SwitchBot used to power the printer is optional.
+- After a disconnect the printer stays disconnected, so other apps can use it.
+- Printer errors are translated, and "printer not found" is kept short.
+
+## 0.1.14
+
+Upstream version this fork is based on.

@@ -70,6 +70,28 @@ print_label:
       default: true
       selector:
         boolean:
+    align:
+      name: Horizontal alignment
+      description: Where the content sits along the label when it does not fill it.
+      default: center
+      selector:
+        select:
+          options:
+            - left
+            - center
+            - right
+          translation_key: align
+    valign:
+      name: Vertical alignment
+      description: Where the content sits across the label when it does not fill it.
+      default: middle
+      selector:
+        select:
+          options:
+            - top
+            - middle
+            - bottom
+          translation_key: valign
     wifi_ssid:
       name: Wi-Fi name
       description: Adds a QR code that phones scan to join this Wi-Fi network, left of the text.

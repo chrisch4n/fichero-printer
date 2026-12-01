@@ -34,9 +34,11 @@ from .const import (
 from .images import async_load_image
 from .manager import FicheroManager
 from .render import (
+    ALIGNMENTS,
     DOTS_PER_MM,
     MAX_TEXT_LENGTH,
     WIFI_SECURITY,
+    VERTICAL_ALIGNMENTS,
     render_icon_png,
     render_preview_png,
     search_icons,
@@ -59,6 +61,8 @@ SERVICE_PRINT_SCHEMA = SERVICE_ENTRY_SCHEMA.extend(
         vol.Exclusive("image_entity", "image"): cv.entity_domain(["camera", "image"]),
         vol.Exclusive("image_data", "image"): vol.All(cv.string, vol.Length(max=MAX_IMAGE_DATA)),
         vol.Optional("dither", default=True): cv.boolean,
+        vol.Optional("align", default="center"): vol.In(ALIGNMENTS),
+        vol.Optional("valign", default="middle"): vol.In(VERTICAL_ALIGNMENTS),
         vol.Optional("wifi_ssid"): cv.string,
         vol.Optional("wifi_password", default=""): cv.string,
         vol.Optional("wifi_security", default="WPA"): vol.In(WIFI_SECURITY),
@@ -125,6 +129,8 @@ async def async_setup(hass: HomeAssistant, _config: dict) -> bool:
             call.data["multiline"],
             picture=picture,
             dither=call.data["dither"],
+            align=call.data["align"],
+            valign=call.data["valign"],
         )
 
     async def handle_calibrate(call: ServiceCall) -> None:
@@ -172,6 +178,8 @@ async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         vol.Optional("multiline", default=False): bool,
         vol.Optional("image_data"): vol.All(str, vol.Length(max=MAX_IMAGE_DATA)),
         vol.Optional("dither", default=True): bool,
+        vol.Optional("align", default="center"): vol.In(ALIGNMENTS),
+        vol.Optional("valign", default="middle"): vol.In(VERTICAL_ALIGNMENTS),
     }
 )
 @websocket_api.async_response
@@ -185,7 +193,15 @@ async def ws_preview(hass: HomeAssistant, connection, msg: dict) -> None:
     try:
         picture = await async_load_image(hass, data=msg.get("image_data"))
         png = await hass.async_add_executor_job(
-            render_preview_png, msg["text"], label_rows, msg["multiline"], 2, picture, msg["dither"]
+            render_preview_png,
+            msg["text"],
+            label_rows,
+            msg["multiline"],
+            2,
+            picture,
+            msg["dither"],
+            msg["align"],
+            msg["valign"],
         )
     except (ValueError, HomeAssistantError) as err:
         connection.send_error(msg["id"], "invalid_label", str(err))

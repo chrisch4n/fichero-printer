@@ -20,6 +20,8 @@ const STRINGS = {
     previewEmpty: "Type something to see the label",
     help: "Icons: [mdi:fridge] or [m3o:kitchen] · QR: [qr:https://…] · Barcode: [barcode:12345] · Emoji work too · An image goes left, or where you write [img]",
     image: "Image",
+    alignment: "Alignment",
+    aligns: { left: "Left", center: "Centre", right: "Right", top: "Top", middle: "Middle", bottom: "Bottom" },
     battery: "Battery",
     charging: "Charging",
     wifi: "Wi-Fi",
@@ -73,6 +75,8 @@ const STRINGS = {
     previewEmpty: "Tippe einen Text, um das Etikett zu sehen",
     help: "Icons: [mdi:fridge] oder [m3o:kitchen] · QR: [qr:https://…] · Barcode: [barcode:12345] · Emojis gehen auch · Ein Bild steht links oder dort, wo du [img] schreibst",
     image: "Bild",
+    alignment: "Ausrichtung",
+    aligns: { left: "Links", center: "Zentriert", right: "Rechts", top: "Oben", middle: "Mitte", bottom: "Unten" },
     battery: "Akku",
     charging: "Lädt",
     wifi: "WLAN",
@@ -106,6 +110,15 @@ const STRINGS = {
     },
   },
 };
+
+const ALIGN_BUTTONS = [
+  ["align", "left", "mdi:format-align-left"],
+  ["align", "center", "mdi:format-align-center"],
+  ["align", "right", "mdi:format-align-right"],
+  ["valign", "top", "mdi:format-vertical-align-top"],
+  ["valign", "middle", "mdi:format-vertical-align-center"],
+  ["valign", "bottom", "mdi:format-vertical-align-bottom"],
+];
 
 // The printhead is 96 dots high; twice that keeps detail for scaling down.
 const IMAGE_MAX_HEIGHT = 192;
@@ -184,6 +197,8 @@ class FicheroPrinterCard extends HTMLElement {
     this._iconCache = new Map();
     this._caret = null;
     this._dither = true;
+    this._align = "center";
+    this._valign = "middle";
     this._busy = false;
     this._hiddenFavorites = new Set();
     this._previewTimer = null;
@@ -309,6 +324,9 @@ class FicheroPrinterCard extends HTMLElement {
           border-radius: 999px; background: var(--card-background-color); color: var(--primary-text-color); font: inherit; }
         .sets { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 999px; overflow: hidden; flex: none; }
         .sets button { border-radius: 0; background: transparent; padding: 6px 10px; font-size: .8rem; }
+        .aligns { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 999px; overflow: hidden; }
+        .aligns button { border-radius: 0; background: transparent; padding: 6px 9px; }
+        .aligns button.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
         .sets button.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
         .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px;
           max-height: 260px; overflow-y: auto; }
@@ -395,6 +413,11 @@ class FicheroPrinterCard extends HTMLElement {
         </div>
         <div class="help" id="help"></div>
         <div class="row">
+          <span class="caption" id="alignLabel"></span>
+          <span class="aligns" id="alignH"></span>
+          <span class="aligns" id="alignV"></span>
+        </div>
+        <div class="row">
           <div class="stepper"><button id="minus" aria-label="-">−</button><span id="copies">1</span><button id="plus" aria-label="+">+</button></div>
           <span class="caption" id="copiesLabel"></span>
           <label class="toggle"><input id="multiline" type="checkbox"> <span id="multilineLabel"></span></label>
@@ -412,7 +435,24 @@ class FicheroPrinterCard extends HTMLElement {
     text.value = this._text;
     const rememberCaret = () => { this._caret = [text.selectionStart, text.selectionEnd]; };
     for (const name of ["select", "keyup", "click", "input"]) text.addEventListener(name, rememberCaret);
-    try { this._iconSet = localStorage.getItem("fichero-printer-icon-set") || "mdi"; } catch (err) { /* no storage */ }
+    try {
+      this._iconSet = localStorage.getItem("fichero-printer-icon-set") || "mdi";
+      this._align = localStorage.getItem("fichero-printer-align") || "center";
+      this._valign = localStorage.getItem("fichero-printer-valign") || "middle";
+    } catch (err) { /* no storage */ }
+    for (const [kind, value, icon] of ALIGN_BUTTONS) {
+      const button = document.createElement("button");
+      button.dataset.kind = kind;
+      button.dataset.value = value;
+      button.innerHTML = `<ha-icon icon="${icon}"></ha-icon>`;
+      button.onclick = () => {
+        this[`_${kind}`] = value;
+        try { localStorage.setItem(`fichero-printer-${kind}`, value); } catch (err) { /* no storage */ }
+        this._update();
+        this._schedulePreview(0);
+      };
+      $(kind === "align" ? "alignH" : "alignV").appendChild(button);
+    }
     $("iconQuery").addEventListener("input", (event) => { this._iconQuery = event.target.value; this._scheduleIcons(); });
     for (const button of this.shadowRoot.querySelectorAll(".sets button")) {
       button.onclick = () => {
@@ -571,7 +611,9 @@ class FicheroPrinterCard extends HTMLElement {
   async _print(text, withPicture = false) {
     const picture = withPicture ? this._image : null;
     if (!text.trim() && !picture) return;
-    const data = { text, copies: this._copies, multiline: this._multiline };
+    const data = {
+      text, copies: this._copies, multiline: this._multiline, align: this._align, valign: this._valign,
+    };
     if (picture) Object.assign(data, { image_data: picture.data, dither: this._dither });
     await this._call("print_label", data);
   }
@@ -579,7 +621,7 @@ class FicheroPrinterCard extends HTMLElement {
   _currentPreviewKey() {
     return JSON.stringify([
       this._text, this._multiline, this._state?.attributes.label_length_mm,
-      this._image?.data.length, this._image?.name, this._image && this._dither,
+      this._image?.data.length, this._image?.name, this._image && this._dither, this._align, this._valign,
     ]);
   }
 
@@ -610,6 +652,8 @@ class FicheroPrinterCard extends HTMLElement {
         config_entry_id: state.attributes.config_entry_id,
         text: this._text,
         multiline: this._multiline,
+        align: this._align,
+        valign: this._valign,
       };
       if (this._image) Object.assign(request, { image_data: this._image.data, dither: this._dither });
       const result = await this._hass.callWS(request);
@@ -674,6 +718,12 @@ class FicheroPrinterCard extends HTMLElement {
     for (const button of $("chips").children) {
       const insert = INSERTS.find((item) => item.key === button.dataset.key);
       button.querySelector("span").textContent = insert.label || t[insert.key];
+    }
+    $("alignLabel").textContent = t.alignment;
+    for (const button of this.shadowRoot.querySelectorAll(".aligns button")) {
+      button.classList.toggle("on", this[`_${button.dataset.kind}`] === button.dataset.value);
+      button.title = t.aligns[button.dataset.value];
+      button.setAttribute("aria-label", t.aligns[button.dataset.value]);
     }
     $("icons").hidden = !this._iconsOpen;
     $("wifi").hidden = !this._wifiOpen;

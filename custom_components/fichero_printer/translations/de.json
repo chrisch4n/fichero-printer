@@ -67,6 +67,20 @@
         "WEP": "WEP",
         "nopass": "Offen (ohne Passwort)"
       }
+    },
+    "align": {
+      "options": {
+        "left": "Links",
+        "center": "Zentriert",
+        "right": "Rechts"
+      }
+    },
+    "valign": {
+      "options": {
+        "top": "Oben",
+        "middle": "Mitte",
+        "bottom": "Unten"
+      }
     }
   },
   "entity": {
@@ -187,6 +201,14 @@
         "wifi_hidden": {
           "name": "Verstecktes Netz",
           "description": "Das WLAN sendet seinen Namen nicht."
+        },
+        "align": {
+          "name": "Horizontale Ausrichtung",
+          "description": "Wo der Inhalt entlang des Etiketts steht, wenn er es nicht ausfüllt."
+        },
+        "valign": {
+          "name": "Vertikale Ausrichtung",
+          "description": "Wo der Inhalt quer zum Etikett steht, wenn er es nicht ausfüllt."
         }
       }
     },

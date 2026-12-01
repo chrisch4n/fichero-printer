@@ -443,6 +443,8 @@ class FicheroManager:
         multiline: bool = False,
         picture=None,
         dither: bool = True,
+        align: str = "center",
+        valign: str = "middle",
     ) -> None:
         text = text.strip()
         if not text and picture is None:
@@ -455,7 +457,7 @@ class FicheroManager:
         # Render before waking the printer so invalid text fails fast.
         try:
             raster = await self.hass.async_add_executor_job(
-                render_text_raster, text, label_rows, multiline, offset_px, picture, dither
+                render_text_raster, text, label_rows, multiline, offset_px, picture, dither, align, valign
             )
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err

@@ -67,6 +67,20 @@
         "WEP": "WEP",
         "nopass": "Open (no password)"
       }
+    },
+    "align": {
+      "options": {
+        "left": "Left",
+        "center": "Centre",
+        "right": "Right"
+      }
+    },
+    "valign": {
+      "options": {
+        "top": "Top",
+        "middle": "Middle",
+        "bottom": "Bottom"
+      }
     }
   },
   "entity": {
@@ -187,6 +201,14 @@
         "wifi_hidden": {
           "name": "Hidden network",
           "description": "The network does not broadcast its name."
+        },
+        "align": {
+          "name": "Horizontal alignment",
+          "description": "Where the content sits along the label when it does not fill it."
+        },
+        "valign": {
+          "name": "Vertical alignment",
+          "description": "Where the content sits across the label when it does not fill it."
         }
       }
     },

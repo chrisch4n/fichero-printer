@@ -109,6 +109,8 @@ def wifi_token(ssid: str, password: str = "", security: str = "WPA", hidden: boo
     return f"[qr:{escape_token_value(wifi_payload(ssid, password, security, hidden))}]"
 # An image may take at most this share of the label when text sits beside it.
 IMAGE_SHARE_WITH_TEXT = 0.6
+ALIGNMENTS = ("left", "center", "right")
+VERTICAL_ALIGNMENTS = ("top", "middle", "bottom")
 # Inline icons are carried through wrapping as characters from Supplementary
 # Private Use Area-A, which no bundled text font uses.
 _ICON_BASE = 0xF0000
@@ -477,6 +479,8 @@ def render_label(
     multiline: bool = False,
     picture: Image.Image | None = None,
     dither: bool = True,
+    align: str = "center",
+    valign: str = "middle",
 ) -> Image.Image:
     """Render the label as it is read: ``label_rows`` wide, printhead high.
 
@@ -484,8 +488,14 @@ def render_label(
     only shrinks horizontally. With ``multiline`` typed line breaks are kept
     and a line is only wrapped on spaces if it would otherwise get too small.
     ``picture`` is printed in black and white beside the text, dithered for
-    photos or with a plain threshold for logos and line art.
+    photos or with a plain threshold for logos and line art. ``align`` and
+    ``valign`` place the content when it does not fill the label (text lines
+    are aligned the same way among themselves).
     """
+    if align not in ALIGNMENTS:
+        raise ValueError(f"Unknown alignment: {align}")
+    if valign not in VERTICAL_ALIGNMENTS:
+        raise ValueError(f"Unknown vertical alignment: {valign}")
     if len(text) > MAX_TEXT_LENGTH:
         raise ValueError(f"Label text is limited to {MAX_TEXT_LENGTH} characters")
     leading, body, trailing, icons = _parse(text)
@@ -538,19 +548,40 @@ def render_label(
     draw = ImageDraw.Draw(canvas)
     block_text_width = max((line.width for line in laid_out), default=0)
     total = blocks_width + block_text_width
-    x = max(EDGE_MARGIN_PX, (label_rows - total) // 2)
+    if align == "left":
+        x = EDGE_MARGIN_PX
+    elif align == "right":
+        x = max(EDGE_MARGIN_PX, label_rows - EDGE_MARGIN_PX - total)
+    else:
+        x = max(EDGE_MARGIN_PX, (label_rows - total) // 2)
+    margin = (PRINTHEAD_PX - MAX_HEIGHT_PX) // 2
+
+    def top_for(height: float) -> int:
+        if valign == "top":
+            return margin
+        if valign == "bottom":
+            return int(PRINTHEAD_PX - margin - height)
+        return int((PRINTHEAD_PX - height) // 2)
+
+    def line_x(width: float) -> float:
+        if align == "left":
+            return x
+        if align == "right":
+            return x + block_text_width - width
+        return x + (block_text_width - width) // 2
+
     for image in images[: len(leading)]:
-        canvas.paste(image, (round(x), (PRINTHEAD_PX - image.height) // 2))
+        canvas.paste(image, (round(x), top_for(image.height)))
         x += image.width + BLOCK_GAP_PX
     if laid_out:
         height = sum(line.height for line in laid_out) + LINE_SPACING_PX * (len(laid_out) - 1)
-        top = (PRINTHEAD_PX - height) // 2
+        top = top_for(height)
         for line in laid_out:
-            line.draw(draw, x + (block_text_width - line.width) // 2, top)
+            line.draw(draw, line_x(line.width), top)
             top += line.height + LINE_SPACING_PX
         x += block_text_width + BLOCK_GAP_PX
     for image in images[len(leading) :]:
-        canvas.paste(image, (round(x), (PRINTHEAD_PX - image.height) // 2))
+        canvas.paste(image, (round(x), top_for(image.height)))
         x += image.width + BLOCK_GAP_PX
     return canvas
 
@@ -577,9 +608,13 @@ def render_text_raster(
     offset_px: int = 0,
     picture: Image.Image | None = None,
     dither: bool = True,
+    align: str = "center",
+    valign: str = "middle",
 ) -> bytes:
     """Fit text (with optional icons, codes and an image) and return printer rows."""
-    return image_to_raster(render_label(text, label_rows, multiline, picture, dither), offset_px)
+    return image_to_raster(
+        render_label(text, label_rows, multiline, picture, dither, align, valign), offset_px
+    )
 
 
 def render_preview_png(
@@ -589,9 +624,11 @@ def render_preview_png(
     scale: int = 2,
     picture: Image.Image | None = None,
     dither: bool = True,
+    align: str = "center",
+    valign: str = "middle",
 ) -> bytes:
     """Render a PNG preview of the label as it will be read."""
-    image = render_label(text, label_rows, multiline, picture, dither).convert("L")
+    image = render_label(text, label_rows, multiline, picture, dither, align, valign).convert("L")
     if scale > 1:
         image = image.resize((image.width * scale, image.height * scale), Image.Resampling.NEAREST)
     buffer = io.BytesIO()

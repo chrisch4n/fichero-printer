@@ -297,3 +297,33 @@ def test_escaped_bracket_inside_a_token():
     assert trailing == [("qr", "a]b")]
     with pytest.raises(ValueError):
         render.wifi_payload("")
+
+
+# --- Alignment ----------------------------------------------------------------------
+
+def _ink_box(image):
+    from PIL import ImageOps
+
+    return ImageOps.invert(image.convert("L")).getbbox()
+
+
+def test_horizontal_alignment_moves_short_text():
+    left = _ink_box(render.render_label("Milch", 240, align="left"))
+    center = _ink_box(render.render_label("Milch", 240))
+    right = _ink_box(render.render_label("Milch", 240, align="right"))
+    assert left[0] < center[0] < right[0]
+    assert left[0] >= render.EDGE_MARGIN_PX - 2
+    assert right[2] <= 240 - render.EDGE_MARGIN_PX + 2
+
+
+def test_vertical_alignment_moves_small_text():
+    text = "A considerably longer label name"
+    top = _ink_box(render.render_label(text, 240, valign="top"))
+    middle = _ink_box(render.render_label(text, 240))
+    bottom = _ink_box(render.render_label(text, 240, valign="bottom"))
+    assert top[1] < middle[1] < bottom[1]
+
+
+def test_unknown_alignment_is_rejected():
+    with pytest.raises(ValueError):
+        render.render_label("x", 240, align="justify")

@@ -178,6 +178,13 @@ data:
   text: "[qr:WIFI:S:Guest;T:WPA;P:secret;;] Guest Wi-Fi"
 ```
 
+### Alignment
+
+When the content does not fill the label, `align` (`left`, `center`, `right`)
+and `valign` (`top`, `middle`, `bottom`) place it; text lines are aligned the
+same way among themselves. The card has buttons for both and remembers the
+choice in the browser.
+
 ### Wi-Fi QR codes
 
 In the card, **Wi-Fi** opens a small form (network name, password, security,

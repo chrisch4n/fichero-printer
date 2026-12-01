@@ -178,6 +178,26 @@ data:
   text: "[qr:WIFI:S:Guest;T:WPA;P:secret;;] Guest Wi-Fi"
 ```
 
+### Wi-Fi QR codes
+
+In the card, **Wi-Fi** opens a small form (network name, password, security,
+hidden network) that inserts a ready QR code, optionally with the name and
+password printed beside it. Network names reported by the Companion app's
+Wi-Fi sensors are suggested. In actions, set `wifi_ssid` (and
+`wifi_password`, `wifi_security`: `WPA`, `WEP` or `nopass`, `wifi_hidden`)
+to add the code left of the text:
+
+```yaml
+action: fichero_printer.print_label
+data:
+  config_entry_id: !input printer
+  text: Guest Wi-Fi
+  wifi_ssid: Guest
+  wifi_password: !secret guest_wifi_password
+```
+
+Inside a `[qr:…]` or `[barcode:…]` token, write `]` as `\]`.
+
 ### Images
 
 Print a picture beside the text, or on its own. In the card, tap **Image** and

@@ -60,6 +60,13 @@
         "1": "Mittel",
         "2": "Dunkel"
       }
+    },
+    "wifi_security": {
+      "options": {
+        "WPA": "WPA/WPA2/WPA3",
+        "WEP": "WEP",
+        "nopass": "Offen (ohne Passwort)"
+      }
     }
   },
   "entity": {
@@ -156,6 +163,22 @@
         "image_data": {
           "name": "Bilddaten",
           "description": "Base64-Bild oder Data-URL, wie sie die Dashboard-Karte sendet."
+        },
+        "wifi_ssid": {
+          "name": "WLAN-Name",
+          "description": "Fügt links vom Text einen QR-Code hinzu, mit dem sich Handys in dieses WLAN einwählen."
+        },
+        "wifi_password": {
+          "name": "WLAN-Passwort",
+          "description": "Passwort des WLANs (bei offenen Netzen nicht nötig)."
+        },
+        "wifi_security": {
+          "name": "WLAN-Verschlüsselung",
+          "description": "WPA umfasst WPA2 und WPA3."
+        },
+        "wifi_hidden": {
+          "name": "Verstecktes Netz",
+          "description": "Das WLAN sendet seinen Namen nicht."
         }
       }
     },

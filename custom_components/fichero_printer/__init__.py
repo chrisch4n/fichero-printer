@@ -36,9 +36,11 @@ from .manager import FicheroManager
 from .render import (
     DOTS_PER_MM,
     MAX_TEXT_LENGTH,
+    WIFI_SECURITY,
     render_icon_png,
     render_preview_png,
     search_icons,
+    wifi_token,
 )
 from .settings import entry_settings
 
@@ -57,6 +59,10 @@ SERVICE_PRINT_SCHEMA = SERVICE_ENTRY_SCHEMA.extend(
         vol.Exclusive("image_entity", "image"): cv.entity_domain(["camera", "image"]),
         vol.Exclusive("image_data", "image"): vol.All(cv.string, vol.Length(max=MAX_IMAGE_DATA)),
         vol.Optional("dither", default=True): cv.boolean,
+        vol.Optional("wifi_ssid"): cv.string,
+        vol.Optional("wifi_password", default=""): cv.string,
+        vol.Optional("wifi_security", default="WPA"): vol.In(WIFI_SECURITY),
+        vol.Optional("wifi_hidden", default=False): cv.boolean,
     }
 )
 SERVICE_SAVE_FAVORITE_SCHEMA = SERVICE_ENTRY_SCHEMA.extend({vol.Required("text"): cv.string})
@@ -100,8 +106,21 @@ async def async_setup(hass: HomeAssistant, _config: dict) -> bool:
             source=call.data.get("image"),
             entity_id=call.data.get("image_entity"),
         )
+        text = call.data["text"]
+        if ssid := call.data.get("wifi_ssid"):
+            # The Wi-Fi QR code goes left of the text.
+            try:
+                token = wifi_token(
+                    ssid,
+                    call.data["wifi_password"],
+                    call.data["wifi_security"],
+                    call.data["wifi_hidden"],
+                )
+            except ValueError as err:
+                raise HomeAssistantError(str(err)) from err
+            text = f"{token} {text}"
         await manager.async_print(
-            call.data["text"],
+            text,
             call.data["copies"],
             call.data["multiline"],
             picture=picture,

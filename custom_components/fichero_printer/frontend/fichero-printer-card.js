@@ -20,6 +20,15 @@ const STRINGS = {
     previewEmpty: "Type something to see the label",
     help: "Icons: [mdi:fridge] or [m3o:kitchen] · QR: [qr:https://…] · Barcode: [barcode:12345] · Emoji work too · An image goes left, or where you write [img]",
     image: "Image",
+    wifi: "Wi-Fi",
+    wifiName: "Network name (SSID)",
+    wifiPassword: "Password",
+    wifiShow: "Show password",
+    wifiSecurity: { WPA: "WPA/WPA2/WPA3", WEP: "WEP", nopass: "Open" },
+    wifiHidden: "Hidden network",
+    wifiText: "Print name and password beside it",
+    wifiInsert: "Insert",
+    wifiMissing: "Enter the network name",
     iconSearch: "Search icons, e.g. fridge",
     iconSuggested: "Suggestions",
     iconNone: "No icon found",
@@ -62,6 +71,15 @@ const STRINGS = {
     previewEmpty: "Tippe einen Text, um das Etikett zu sehen",
     help: "Icons: [mdi:fridge] oder [m3o:kitchen] · QR: [qr:https://…] · Barcode: [barcode:12345] · Emojis gehen auch · Ein Bild steht links oder dort, wo du [img] schreibst",
     image: "Bild",
+    wifi: "WLAN",
+    wifiName: "WLAN-Name (SSID)",
+    wifiPassword: "Passwort",
+    wifiShow: "Passwort anzeigen",
+    wifiSecurity: { WPA: "WPA/WPA2/WPA3", WEP: "WEP", nopass: "Offen" },
+    wifiHidden: "Verstecktes Netz",
+    wifiText: "Name und Passwort daneben drucken",
+    wifiInsert: "Einfügen",
+    wifiMissing: "Bitte den WLAN-Namen eingeben",
     iconSearch: "Icon suchen, z. B. kühlschrank",
     iconSuggested: "Vorschläge",
     iconNone: "Kein Icon gefunden",
@@ -93,6 +111,7 @@ const INSERTS = [
   { key: "image", icon: "mdi:image-outline" },
   { key: "icon", icon: "mdi:emoticon-outline" },
   { key: "qr", icon: "mdi:qrcode", label: "QR", text: "[qr:]", cursor: 4 },
+  { key: "wifi", icon: "mdi:wifi" },
   { key: "barcode", icon: "mdi:barcode", label: "Barcode", text: "[barcode:]", cursor: 9 },
   { key: "date", icon: "mdi:calendar-today" },
 ];
@@ -100,6 +119,7 @@ const INSERTS = [
 // Renderer messages from the integration, translated for the preview line.
 const ERRORS_DE = [
   [/^No image to print for \[img\]$/, "Für [img] ist kein Bild ausgewählt"],
+  [/^Wi-Fi name cannot be empty$/, "Der WLAN-Name fehlt"],
   [/^Only one image fits on a label$/, "Es passt nur ein Bild auf ein Etikett"],
   [/^Not a readable image: (.+)$/, "Kein lesbares Bild: $1"],
   [/^The image is larger than 10 MB$/, "Das Bild ist größer als 10 MB"],
@@ -123,6 +143,15 @@ function translateError(message, lang) {
     if (pattern.test(message)) return message.replace(pattern, replacement);
   }
   return message;
+}
+
+// Wi-Fi QR text as phone cameras read it, made safe for a [qr:...] token.
+function wifiToken(ssid, password, security, hidden) {
+  const escape = (text) => text.replace(/([\\;,:"])/g, "\\$1");
+  let payload = `WIFI:T:${security};S:${escape(ssid)};`;
+  if (security !== "nopass") payload += `P:${escape(password)};`;
+  if (hidden) payload += "H:true;";
+  return `[qr:${(payload + ";").replace(/]/g, "\\]")}]`;
 }
 
 function language(hass) {
@@ -281,6 +310,13 @@ class FicheroPrinterCard extends HTMLElement {
         .icon-grid img { width: 32px; height: 32px; }
         .icon-grid span { font-size: .62rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .icons-note { font-size: .78rem; color: var(--secondary-text-color); }
+        .wifi { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; border-radius: 10px;
+          border: 1px solid var(--divider-color); align-items: center; }
+        .wifi input[type=text], .wifi input[type=password], .wifi select { width: 100%; box-sizing: border-box;
+          padding: 8px 10px; border: 1px solid var(--divider-color); border-radius: 10px;
+          background: var(--card-background-color); color: var(--primary-text-color); font: inherit; }
+        .wifi .wide { grid-column: 1 / -1; }
+        .wifi .actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
         .picture { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px;
           border: 1px solid var(--divider-color); }
         .picture img { width: 44px; height: 44px; object-fit: contain; border-radius: 6px; background: #fff; flex: none; }
@@ -330,6 +366,19 @@ class FicheroPrinterCard extends HTMLElement {
           <div class="icons-note" id="iconsNote"></div>
           <div class="icon-grid" id="iconGrid"></div>
         </div>
+        <div class="wifi" id="wifi" hidden>
+          <input class="wide" id="wifiSsid" type="text" list="wifiSsids" autocomplete="off">
+          <datalist id="wifiSsids"></datalist>
+          <input class="wide" id="wifiPassword" type="password" autocomplete="off">
+          <select id="wifiSecurity"><option value="WPA"></option><option value="WEP"></option><option value="nopass"></option></select>
+          <label class="toggle"><input id="wifiShow" type="checkbox"> <span id="wifiShowLabel"></span></label>
+          <label class="toggle"><input id="wifiHidden" type="checkbox"> <span id="wifiHiddenLabel"></span></label>
+          <label class="toggle"><input id="wifiText" type="checkbox" checked> <span id="wifiTextLabel"></span></label>
+          <div class="actions">
+            <button id="wifiClose" class="ghost"></button>
+            <button id="wifiInsert" class="primary"></button>
+          </div>
+        </div>
         <input type="file" id="file" accept="image/*" hidden>
         <div class="picture" id="picture" hidden>
           <img id="thumb" alt="">
@@ -367,6 +416,10 @@ class FicheroPrinterCard extends HTMLElement {
       };
     }
     $("iconsClose").onclick = () => { this._iconsOpen = false; this._update(); };
+    $("wifiShow").addEventListener("change", (event) => { $("wifiPassword").type = event.target.checked ? "text" : "password"; });
+    $("wifiSecurity").addEventListener("change", (event) => { $("wifiPassword").disabled = event.target.value === "nopass"; });
+    $("wifiClose").onclick = () => { this._wifiOpen = false; this._update(); };
+    $("wifiInsert").onclick = () => this._insertWifi();
     text.addEventListener("input", (event) => { this._text = event.target.value; this._schedulePreview(); });
     $("multiline").addEventListener("change", (event) => { this._multiline = event.target.checked; this._schedulePreview(0); });
     $("minus").onclick = () => { this._copies = Math.max(1, this._copies - 1); this._update(); };
@@ -417,6 +470,12 @@ class FicheroPrinterCard extends HTMLElement {
       this.shadowRoot.getElementById("file").click();
       return;
     }
+    if (insert.key === "wifi") {
+      this._wifiOpen = !this._wifiOpen;
+      this._update();
+      if (this._wifiOpen) this.shadowRoot.getElementById("wifiSsid").focus();
+      return;
+    }
     if (insert.key === "icon") {
       this._iconsOpen = !this._iconsOpen;
       this._update();
@@ -442,6 +501,30 @@ class FicheroPrinterCard extends HTMLElement {
     this._caret = [cursor, cursor];
     this._text = area.value;
     this._schedulePreview();
+  }
+
+  _insertWifi() {
+    const $ = (id) => this.shadowRoot.getElementById(id);
+    const ssid = $("wifiSsid").value.trim();
+    if (!ssid) {
+      this._notify(this._t.wifiMissing);
+      $("wifiSsid").focus();
+      return;
+    }
+    const security = $("wifiSecurity").value;
+    const password = security === "nopass" ? "" : $("wifiPassword").value;
+    let snippet = wifiToken(ssid, password, security, $("wifiHidden").checked);
+    if ($("wifiText").checked) {
+      snippet += ` ${ssid}`;
+      if (password) {
+        // Name and password on their own lines next to the code.
+        snippet += `\n${password}`;
+        this._multiline = true;
+      }
+    }
+    this._insertText(snippet, true, undefined, true);
+    this._wifiOpen = false;
+    this._update();
   }
 
   _scheduleIcons(delay = 250) {
@@ -573,6 +656,28 @@ class FicheroPrinterCard extends HTMLElement {
       button.querySelector("span").textContent = insert.label || t[insert.key];
     }
     $("icons").hidden = !this._iconsOpen;
+    $("wifi").hidden = !this._wifiOpen;
+    if (this._wifiOpen) {
+      $("wifiSsid").placeholder = t.wifiName;
+      $("wifiPassword").placeholder = t.wifiPassword;
+      for (const option of $("wifiSecurity").options) option.textContent = t.wifiSecurity[option.value];
+      $("wifiShowLabel").textContent = t.wifiShow;
+      $("wifiHiddenLabel").textContent = t.wifiHidden;
+      $("wifiTextLabel").textContent = t.wifiText;
+      $("wifiClose").textContent = t.close;
+      $("wifiInsert").textContent = t.wifiInsert;
+      // Offer the networks the Companion app reports for your phones.
+      const ssids = [...new Set(Object.entries(this._hass.states)
+        .filter(([id]) => id.startsWith("sensor.") && /(wifi_connection|_ssid)$/.test(id))
+        .map(([, entity]) => entity.state)
+        .filter((value) => value && !["<not connected>", "unknown", "unavailable"].includes(value)))];
+      const list = $("wifiSsids");
+      const key = ssids.join("\u0000");
+      if (list.dataset.key !== key) {
+        list.dataset.key = key;
+        list.innerHTML = ssids.map((ssid) => `<option value="${this._escape(ssid)}"></option>`).join("");
+      }
+    }
     $("iconQuery").placeholder = t.iconSearch;
     $("iconsClose").title = t.close;
     $("iconsClose").setAttribute("aria-label", t.close);

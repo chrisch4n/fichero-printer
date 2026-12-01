@@ -60,6 +60,13 @@
         "1": "Medium",
         "2": "Dark"
       }
+    },
+    "wifi_security": {
+      "options": {
+        "WPA": "WPA/WPA2/WPA3",
+        "WEP": "WEP",
+        "nopass": "Open (no password)"
+      }
     }
   },
   "entity": {
@@ -156,6 +163,22 @@
         "image_data": {
           "name": "Image data",
           "description": "Base64 image or data URL, as sent by the dashboard card."
+        },
+        "wifi_ssid": {
+          "name": "Wi-Fi name",
+          "description": "Adds a QR code that phones scan to join this Wi-Fi network, left of the text."
+        },
+        "wifi_password": {
+          "name": "Wi-Fi password",
+          "description": "Password of the Wi-Fi network (not needed for open networks)."
+        },
+        "wifi_security": {
+          "name": "Wi-Fi security",
+          "description": "WPA covers WPA2 and WPA3."
+        },
+        "wifi_hidden": {
+          "name": "Hidden network",
+          "description": "The network does not broadcast its name."
         }
       }
     },

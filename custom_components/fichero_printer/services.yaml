@@ -70,6 +70,32 @@ print_label:
       default: true
       selector:
         boolean:
+    wifi_ssid:
+      name: Wi-Fi name
+      description: Adds a QR code that phones scan to join this Wi-Fi network, left of the text.
+      example: Guest
+      selector:
+        text:
+    wifi_password:
+      name: Wi-Fi password
+      selector:
+        text:
+          type: password
+    wifi_security:
+      name: Wi-Fi security
+      default: WPA
+      selector:
+        select:
+          options:
+            - WPA
+            - WEP
+            - nopass
+          translation_key: wifi_security
+    wifi_hidden:
+      name: Hidden network
+      default: false
+      selector:
+        boolean:
     image_data:
       name: Image data
       description: Base64 image or data URL, as sent by the dashboard card.

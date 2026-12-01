@@ -274,3 +274,26 @@ def test_icon_search_finds_names_and_german_words():
 
 def test_icon_preview_is_a_png():
     assert render.render_icon_png("mdi", "fridge").startswith(b"\x89PNG")
+
+
+# --- Wi-Fi QR codes -----------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "args, payload",
+    [
+        (("Gast", "geheim123"), "WIFI:T:WPA;S:Gast;P:geheim123;;"),
+        (("My;Net", 'p]a\\ss;w:o,rd"'), 'WIFI:T:WPA;S:My\;Net;P:p]a\\\\ss\;w\\:o\\,rd\\";;'),
+        (("Offen", "ignored", "nopass"), "WIFI:T:nopass;S:Offen;;"),
+        (("Versteckt", "x", "WPA", True), "WIFI:T:WPA;S:Versteckt;P:x;H:true;;"),
+    ],
+)
+def test_wifi_qr_codes_scan_as_networks(args, payload):
+    assert render.wifi_payload(*args) == payload
+    assert _decode(render.render_label(render.wifi_token(*args) + " WLAN", 240)) == [("QRCode", payload)]
+
+
+def test_escaped_bracket_inside_a_token():
+    _, _, trailing, _ = render._parse("Code [qr:a\\]b]")
+    assert trailing == [("qr", "a]b")]
+    with pytest.raises(ValueError):
+        render.wifi_payload("")

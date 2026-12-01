@@ -69,9 +69,44 @@ ICON_FONTS = {
 ICON_SCALE = 1.15
 EMOJI_SCALE = 0.95
 
+# A value may contain "]" written as "\]" (needed for some Wi-Fi passwords).
 TOKEN_RE = re.compile(
-    r"\[\s*(?:(img)|(mdi|m3o|qr|barcode)\s*:\s*([^\]]*?))\s*\]", re.IGNORECASE
+    r"\[\s*(?:(img)|(mdi|m3o|qr|barcode)\s*:\s*((?:\\.|[^\]\\])*?))\s*\]", re.IGNORECASE
 )
+_TOKEN_ESCAPE_RE = re.compile(r"\\(.)")
+WIFI_SECURITY = ("WPA", "WEP", "nopass")
+
+
+def escape_token_value(value: str) -> str:
+    """Make any text safe inside a [qr:...] or [barcode:...] token."""
+    return value.replace("]", "\\]")
+
+
+def _unescape_token_value(value: str) -> str:
+    return _TOKEN_ESCAPE_RE.sub(lambda m: "]" if m.group(1) == "]" else m.group(0), value)
+
+
+def wifi_payload(ssid: str, password: str = "", security: str = "WPA", hidden: bool = False) -> str:
+    """The text of a Wi-Fi QR code, as phone cameras understand it."""
+    if not ssid:
+        raise ValueError("Wi-Fi name cannot be empty")
+    if security not in WIFI_SECURITY:
+        raise ValueError(f"Unknown Wi-Fi security: {security}")
+
+    def escape(text: str) -> str:
+        return re.sub(r'([\\;,:"])', r"\\\1", text)
+
+    payload = f"WIFI:T:{security};S:{escape(ssid)};"
+    if security != "nopass":
+        payload += f"P:{escape(password)};"
+    if hidden:
+        payload += "H:true;"
+    return payload + ";"
+
+
+def wifi_token(ssid: str, password: str = "", security: str = "WPA", hidden: bool = False) -> str:
+    """A ready-to-use [qr:...] token for a Wi-Fi network."""
+    return f"[qr:{escape_token_value(wifi_payload(ssid, password, security, hidden))}]"
 # An image may take at most this share of the label when text sits beside it.
 IMAGE_SHARE_WITH_TEXT = 0.6
 # Inline icons are carried through wrapping as characters from Supplementary
@@ -239,6 +274,8 @@ def _parse(text: str):
         position = match.end()
         kind = (match.group(1) or match.group(2)).lower()
         value = match.group(3)
+        if value is not None:
+            value = _unescape_token_value(value)
         if kind in ("mdi", "m3o"):
             parts.append(icons.placeholder(kind, value))
             continue

@@ -424,3 +424,28 @@ def test_gap_calibration_sets_label_mode_then_learns_gap(manager_module, session
     assert sent == [b"\x10\xff\x84\x00", b"\x10\xff\x03"]
     assert manager.status == "connected"
     manager._notify_calibrated.assert_called_once()
+
+
+def test_reads_battery_and_status_flags(session):
+    manager, _ = session
+    replies = {b"\x10\xff\x50\xf1": b"\x00\x56", b"\x10\xff\x40": b"\x24"}
+
+    async def write(_uuid, data, response=False):
+        manager._on_notify(None, bytearray(replies[bytes(data)]))
+
+    manager.client = SimpleNamespace(is_connected=True, write_gatt_char=write)
+    asyncio.run(manager._read_printer_state())
+    assert manager.battery == 86
+    assert manager.charging is True and manager.paper_out is True and manager.cover_open is False
+
+
+def test_failed_state_read_keeps_previous_values(session):
+    manager, _ = session
+    manager.battery = 50
+
+    async def write(_uuid, data, response=False):
+        raise RuntimeError("link lost")
+
+    manager.client = SimpleNamespace(is_connected=True, write_gatt_char=write)
+    asyncio.run(manager._read_printer_state())
+    assert manager.battery == 50

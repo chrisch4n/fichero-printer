@@ -70,6 +70,14 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "paper_out": {
+        "name": "Papier leer"
+      },
+      "cover_open": {
+        "name": "Deckel offen"
+      }
+    },
     "button": {
       "calibrate_gap": {
         "name": "Etikettenlücke einmessen"

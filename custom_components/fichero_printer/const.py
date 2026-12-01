@@ -1,8 +1,8 @@
 """Constants for the Fichero Label Printer integration."""
 
 DOMAIN = "fichero_printer"
-PLATFORMS = ["button", "number", "select", "sensor"]
-VERSION = "0.3.3"
+PLATFORMS = ["binary_sensor", "button", "number", "select", "sensor"]
+VERSION = "0.4.0"
 
 CONF_ADDRESS = "address"
 CONF_SWITCHBOT_ENTITY = "switchbot_entity"

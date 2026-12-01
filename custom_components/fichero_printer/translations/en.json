@@ -70,6 +70,14 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "paper_out": {
+        "name": "Paper out"
+      },
+      "cover_open": {
+        "name": "Cover open"
+      }
+    },
     "button": {
       "calibrate_gap": {
         "name": "Calibrate label gap"

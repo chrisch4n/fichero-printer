@@ -20,6 +20,8 @@ const STRINGS = {
     previewEmpty: "Type something to see the label",
     help: "Icons: [mdi:fridge] or [m3o:kitchen] · QR: [qr:https://…] · Barcode: [barcode:12345] · Emoji work too · An image goes left, or where you write [img]",
     image: "Image",
+    battery: "Battery",
+    charging: "Charging",
     wifi: "Wi-Fi",
     wifiName: "Network name (SSID)",
     wifiPassword: "Password",
@@ -71,6 +73,8 @@ const STRINGS = {
     previewEmpty: "Tippe einen Text, um das Etikett zu sehen",
     help: "Icons: [mdi:fridge] oder [m3o:kitchen] · QR: [qr:https://…] · Barcode: [barcode:12345] · Emojis gehen auch · Ein Bild steht links oder dort, wo du [img] schreibst",
     image: "Bild",
+    battery: "Akku",
+    charging: "Lädt",
     wifi: "WLAN",
     wifiName: "WLAN-Name (SSID)",
     wifiPassword: "Passwort",
@@ -267,6 +271,8 @@ class FicheroPrinterCard extends HTMLElement {
         .title ha-icon { color: var(--state-icon-color, var(--primary-color)); }
         h2 { font-size: 1.15rem; font-weight: 500; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .status { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--secondary-text-color); }
+        .battery { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; }
+        .battery ha-icon { --mdc-icon-size: 16px; }
         .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--error-color, #db4437); flex: none; }
         .dot.on { background: var(--success-color, #43a047); }
         .dot.busy { background: var(--warning-color, #ffa600); animation: pulse 1s infinite alternate; }
@@ -346,7 +352,8 @@ class FicheroPrinterCard extends HTMLElement {
         <div class="heading">
           <div class="title">
             <ha-icon icon="mdi:printer-pos"></ha-icon>
-            <div><h2 id="title"></h2><div class="status"><span class="dot"></span><span id="state"></span></div></div>
+            <div><h2 id="title"></h2><div class="status"><span class="dot"></span><span id="state"></span>
+              <span class="battery" id="battery" hidden><ha-icon id="batteryIcon"></ha-icon><span id="batteryText"></span></span></div></div>
           </div>
           <button id="connection" class="ghost"></button>
         </div>
@@ -637,6 +644,19 @@ class FicheroPrinterCard extends HTMLElement {
     dot.classList.toggle("busy", busyState);
     const connection = $("connection");
     connection.textContent = connected ? t.disconnect : t.connect;
+    // Battery level of the last reading (printers report it while connected).
+    const battery = state.attributes.battery;
+    $("battery").hidden = battery === null || battery === undefined;
+    if (!$("battery").hidden) {
+      const level = Math.min(100, Math.max(10, Math.round(battery / 10) * 10));
+      const charging = state.attributes.charging === true;
+      const icon = charging
+        ? (level === 100 ? "mdi:battery-charging-100" : `mdi:battery-charging-${level}`)
+        : (level === 100 ? "mdi:battery" : `mdi:battery-${level}`);
+      $("batteryIcon").setAttribute("icon", icon);
+      $("batteryText").textContent = `${battery} %`;
+      $("battery").title = charging ? t.charging : t.battery;
+    }
     const error = $("error");
     error.hidden = !state.attributes.last_error;
     error.textContent = translateError(state.attributes.last_error || "", language(this._hass));

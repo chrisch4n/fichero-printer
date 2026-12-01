@@ -34,6 +34,8 @@ PRINTHEAD_PX = 96
 BYTES_PER_ROW = 12
 # Without a SwitchBot the printer is switched on by hand: give it a moment.
 MANUAL_POWER_TIMEOUT = 15
+# How often battery and paper are read while connected and idle (seconds).
+STATE_POLL_INTERVAL = 60
 NAME_PREFIXES = ("FICHERO", "D11s_")
 UART_SERVICE_UUIDS = {
     "000018f0-0000-1000-8000-00805f9b34fb",
@@ -64,6 +66,12 @@ class FicheroManager:
         # Set by a manual disconnect so the monitor stops reconnecting until
         # the next connect or print request.
         self._hold = False
+        # Last values read from the printer; None until the first reading.
+        self.battery: int | None = None
+        self.charging: bool | None = None
+        self.paper_out: bool | None = None
+        self.cover_open: bool | None = None
+        self._last_state_read = 0.0
 
     @property
     def settings(self) -> dict:
@@ -101,6 +109,14 @@ class FicheroManager:
                 if self.connected:
                     if self.status not in ("connected", "printing", "calibrating"):
                         self._set_status("connected")
+                    loop_time = asyncio.get_running_loop().time()
+                    if (
+                        loop_time - self._last_state_read >= STATE_POLL_INTERVAL
+                        and not self._operation_lock.locked()
+                    ):
+                        async with self._operation_lock:
+                            if self.connected:
+                                await self._read_printer_state()
                 elif not self._operation_lock.locked():
                     if self.status != "disconnected":
                         self._set_status("disconnected")
@@ -251,6 +267,7 @@ class FicheroManager:
                 ready = True
                 self._set_status("connected")
                 _LOGGER.debug("Fichero printer connected: %s", device)
+                await self._read_printer_state()
                 return
             except (BleakError, KeyError) as err:
                 if any(reason in str(err) for reason in (
@@ -467,9 +484,32 @@ class FicheroManager:
                     await asyncio.sleep(0.3)
                     await self._send(bytes([0x10, 0xFF, 0xFE, 0x45]), True, 60)
                 self._set_status("connected")
+                await self._read_printer_state()
             except Exception:
                 self._set_status("disconnected")
                 raise
+
+    async def _read_printer_state(self) -> None:
+        """Read battery level and the status flags; the caller holds the lock.
+
+        A failed reading keeps the previous values: it must never break a
+        connection or a print.
+        """
+        try:
+            reply = await self._send(bytes([0x10, 0xFF, 0x50, 0xF1]), True)
+            # Two bytes: status, percent (00 56 = 86 %).
+            if len(reply) >= 2 and 0 <= reply[-1] <= 100:
+                self.battery = reply[-1]
+            status = await self._send(bytes([0x10, 0xFF, 0x40]), True)
+            if status:
+                flags = status[-1]
+                self.cover_open = bool(flags & 0x02)
+                self.paper_out = bool(flags & 0x04)
+                self.charging = bool(flags & 0x20)
+        except Exception as err:
+            _LOGGER.debug("Reading battery and status failed: %s", err)
+        self._last_state_read = asyncio.get_running_loop().time()
+        self._notify()
 
     async def async_calibrate_gap(self) -> None:
         """Re-learn the gap between labels.

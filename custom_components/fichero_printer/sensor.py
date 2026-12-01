@@ -1,15 +1,40 @@
 """Connection-status sensor for the Fichero printer."""
 
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.const import PERCENTAGE
 from homeassistant.const import CONF_NAME
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from .const import CONF_LABEL_LENGTH, CONF_OFFSET, DOMAIN
+from .entity import FicheroEntity
 from .settings import entry_settings, switchbot_entity
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
-    async_add_entities([FicheroStatusSensor(entry)])
+    async_add_entities([FicheroStatusSensor(entry), FicheroBatterySensor(entry)])
+
+
+class FicheroBatterySensor(FicheroEntity, SensorEntity):
+    """Battery level, read while connected; keeps the last reading."""
+
+    _attr_device_class = SensorDeviceClass.BATTERY
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, entry) -> None:
+        super().__init__(entry, "battery")
+
+    @property
+    def native_value(self) -> int | None:
+        return self._manager.battery
+
+    @property
+    def icon(self) -> str | None:
+        # The device class icon does not show charging.
+        if self._manager.charging and self._manager.battery is not None:
+            level = min(100, max(10, round(self._manager.battery / 10) * 10))
+            return "mdi:battery-charging-100" if level == 100 else f"mdi:battery-charging-{level}"
+        return None
 
 
 class FicheroStatusSensor(SensorEntity):
@@ -48,6 +73,10 @@ class FicheroStatusSensor(SensorEntity):
             "label_length_mm": settings[CONF_LABEL_LENGTH],
             "offset_mm": settings[CONF_OFFSET],
             "switchbot": switchbot_entity(settings),
+            "battery": self._manager.battery,
+            "charging": self._manager.charging,
+            "paper_out": self._manager.paper_out,
+            "cover_open": self._manager.cover_open,
             "last_error": self._manager.last_error,
         }
 

@@ -236,6 +236,14 @@ printer's device page (`number.<printer>_print_offset`,
 be put on a dashboard or changed by automations. Changes there apply to the
 next print without reconnecting.
 
+### Battery, paper and cover
+
+While connected the integration reads the battery level and the printer's
+status every minute and after each print: a **Battery** sensor, and binary
+sensors for **Charging**, **Paper out** and **Cover open**. They keep the last
+reading while the printer is off. The card shows the battery level next to the
+connection status.
+
 ### Blank labels
 
 If the printer keeps feeding blank labels (it lost the gap between labels, for

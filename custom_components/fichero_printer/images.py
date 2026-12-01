@@ -67,12 +67,22 @@ async def async_load_image(
         from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
         session = async_get_clientsession(hass)
+        chunks: list[bytes] = []
+        size = 0
         try:
             async with session.get(source, timeout=FETCH_TIMEOUT) as response:
                 response.raise_for_status()
-                raw = await response.content.read(MAX_IMAGE_BYTES + 1)
+                # read(n) returns what has arrived so far; collect until the end.
+                async for chunk in response.content.iter_chunked(64 * 1024):
+                    size += len(chunk)
+                    if size > MAX_IMAGE_BYTES:
+                        raise HomeAssistantError("The image is larger than 10 MB")
+                    chunks.append(chunk)
+        except HomeAssistantError:
+            raise
         except Exception as err:
             raise HomeAssistantError(f"Could not download the image: {err}") from err
+        raw = b"".join(chunks)
         return await hass.async_add_executor_job(decode_image, raw)
     if source.startswith("/local/"):
         # Same mapping as Home Assistant's web server: /local/ is config/www.

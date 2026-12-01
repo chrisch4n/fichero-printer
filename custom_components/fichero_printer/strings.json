@@ -63,7 +63,7 @@
     },
     "wifi_security": {
       "options": {
-        "WPA": "WPA/WPA2/WPA3",
+        "WPA": "WPA2/WPA3",
         "WEP": "WEP",
         "nopass": "Open (no password)"
       }
@@ -182,7 +182,7 @@
         },
         "wifi_security": {
           "name": "Wi-Fi security",
-          "description": "WPA covers WPA2 and WPA3."
+          "description": "WPA2/WPA3 also covers the old WPA; the phone and router agree on the version."
         },
         "wifi_hidden": {
           "name": "Hidden network",

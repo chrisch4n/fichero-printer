@@ -2,7 +2,7 @@
 
 DOMAIN = "fichero_printer"
 PLATFORMS = ["button", "number", "select", "sensor"]
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 
 CONF_ADDRESS = "address"
 CONF_SWITCHBOT_ENTITY = "switchbot_entity"
@@ -27,5 +27,6 @@ SERVICE_DELETE_FAVORITE = "delete_favorite"
 SERVICE_CALIBRATE_GAP = "calibrate_gap"
 
 WS_PREVIEW = f"{DOMAIN}/preview"
+WS_ICONS = f"{DOMAIN}/icons"
 
 CARD_URL = "/fichero-printer/fichero-printer-card.js"

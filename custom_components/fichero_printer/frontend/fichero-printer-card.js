@@ -20,6 +20,11 @@ const STRINGS = {
     previewEmpty: "Type something to see the label",
     help: "Icons: [mdi:fridge] or [m3o:kitchen] · QR: [qr:https://…] · Barcode: [barcode:12345] · Emoji work too · An image goes left, or where you write [img]",
     image: "Image",
+    iconSearch: "Search icons, e.g. fridge",
+    iconSuggested: "Suggestions",
+    iconNone: "No icon found",
+    iconMore: (shown, total) => `${shown} of ${total} – refine the search`,
+    close: "Close",
     dither: "Dither (photos)",
     ditherHint: "Grey tones become dot patterns. Off: pure black and white for logos and line art.",
     removeImage: "Remove image",
@@ -57,6 +62,11 @@ const STRINGS = {
     previewEmpty: "Tippe einen Text, um das Etikett zu sehen",
     help: "Icons: [mdi:fridge] oder [m3o:kitchen] · QR: [qr:https://…] · Barcode: [barcode:12345] · Emojis gehen auch · Ein Bild steht links oder dort, wo du [img] schreibst",
     image: "Bild",
+    iconSearch: "Icon suchen, z. B. kühlschrank",
+    iconSuggested: "Vorschläge",
+    iconNone: "Kein Icon gefunden",
+    iconMore: (shown, total) => `${shown} von ${total} – Suche verfeinern`,
+    close: "Schließen",
     dither: "Rastern (Fotos)",
     ditherHint: "Graustufen werden zu Punktmustern. Aus: reines Schwarz-Weiß für Logos und Strichgrafiken.",
     removeImage: "Bild entfernen",
@@ -81,7 +91,7 @@ const IMAGE_MAX_WIDTH = 1600;
 
 const INSERTS = [
   { key: "image", icon: "mdi:image-outline" },
-  { key: "icon", icon: "mdi:emoticon-outline", text: "[mdi:]", cursor: 5 },
+  { key: "icon", icon: "mdi:emoticon-outline" },
   { key: "qr", icon: "mdi:qrcode", label: "QR", text: "[qr:]", cursor: 4 },
   { key: "barcode", icon: "mdi:barcode", label: "Barcode", text: "[barcode:]", cursor: 9 },
   { key: "date", icon: "mdi:calendar-today" },
@@ -135,6 +145,11 @@ class FicheroPrinterCard extends HTMLElement {
     this._copies = 1;
     this._multiline = false;
     this._image = null; // { data, name }
+    this._iconsOpen = false;
+    this._iconSet = "mdi";
+    this._iconQuery = "";
+    this._iconCache = new Map();
+    this._caret = null;
     this._dither = true;
     this._busy = false;
     this._hiddenFavorites = new Set();
@@ -252,6 +267,20 @@ class FicheroPrinterCard extends HTMLElement {
         .chips { display: flex; flex-wrap: wrap; gap: 6px; }
         .chips button { padding: 6px 12px; font-size: .85rem; }
         .help { font-size: .78rem; color: var(--secondary-text-color); line-height: 1.4; }
+        .icons { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px;
+          border: 1px solid var(--divider-color); }
+        .icons-head { display: flex; gap: 8px; align-items: center; }
+        .icons-head input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--divider-color);
+          border-radius: 999px; background: var(--card-background-color); color: var(--primary-text-color); font: inherit; }
+        .sets { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 999px; overflow: hidden; flex: none; }
+        .sets button { border-radius: 0; background: transparent; padding: 6px 10px; font-size: .8rem; }
+        .sets button.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+        .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px;
+          max-height: 260px; overflow-y: auto; }
+        .icon-grid button { flex-direction: column; gap: 2px; padding: 6px 2px; border-radius: 10px; background: #fff; color: #333; }
+        .icon-grid img { width: 32px; height: 32px; }
+        .icon-grid span { font-size: .62rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .icons-note { font-size: .78rem; color: var(--secondary-text-color); }
         .picture { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px;
           border: 1px solid var(--divider-color); }
         .picture img { width: 44px; height: 44px; object-fit: contain; border-radius: 6px; background: #fff; flex: none; }
@@ -292,6 +321,15 @@ class FicheroPrinterCard extends HTMLElement {
         </div>
         <textarea id="text" maxlength="500"></textarea>
         <div class="chips" id="chips"></div>
+        <div class="icons" id="icons" hidden>
+          <div class="icons-head">
+            <input id="iconQuery" type="search" autocomplete="off">
+            <span class="sets"><button data-set="mdi">MDI</button><button data-set="m3o">m3o</button></span>
+            <button id="iconsClose" class="ghost" aria-label="">×</button>
+          </div>
+          <div class="icons-note" id="iconsNote"></div>
+          <div class="icon-grid" id="iconGrid"></div>
+        </div>
         <input type="file" id="file" accept="image/*" hidden>
         <div class="picture" id="picture" hidden>
           <img id="thumb" alt="">
@@ -316,6 +354,19 @@ class FicheroPrinterCard extends HTMLElement {
     const $ = (id) => this.shadowRoot.getElementById(id);
     const text = $("text");
     text.value = this._text;
+    const rememberCaret = () => { this._caret = [text.selectionStart, text.selectionEnd]; };
+    for (const name of ["select", "keyup", "click", "input"]) text.addEventListener(name, rememberCaret);
+    try { this._iconSet = localStorage.getItem("fichero-printer-icon-set") || "mdi"; } catch (err) { /* no storage */ }
+    $("iconQuery").addEventListener("input", (event) => { this._iconQuery = event.target.value; this._scheduleIcons(); });
+    for (const button of this.shadowRoot.querySelectorAll(".sets button")) {
+      button.onclick = () => {
+        this._iconSet = button.dataset.set;
+        try { localStorage.setItem("fichero-printer-icon-set", this._iconSet); } catch (err) { /* no storage */ }
+        this._update();
+        this._scheduleIcons(0);
+      };
+    }
+    $("iconsClose").onclick = () => { this._iconsOpen = false; this._update(); };
     text.addEventListener("input", (event) => { this._text = event.target.value; this._schedulePreview(); });
     $("multiline").addEventListener("change", (event) => { this._multiline = event.target.checked; this._schedulePreview(0); });
     $("minus").onclick = () => { this._copies = Math.max(1, this._copies - 1); this._update(); };
@@ -366,18 +417,65 @@ class FicheroPrinterCard extends HTMLElement {
       this.shadowRoot.getElementById("file").click();
       return;
     }
-    const area = this.shadowRoot.getElementById("text");
+    if (insert.key === "icon") {
+      this._iconsOpen = !this._iconsOpen;
+      this._update();
+      if (this._iconsOpen) {
+        this._scheduleIcons(0);
+        this.shadowRoot.getElementById("iconQuery").focus();
+      }
+      return;
+    }
     const snippet = insert.key === "date" ? today(language(this._hass)) : insert.text;
-    const start = area.selectionStart ?? area.value.length;
-    const end = area.selectionEnd ?? area.value.length;
+    this._insertText(snippet, insert.key !== "date", insert.cursor, true);
+  }
+
+  _insertText(snippet, padBefore = true, cursorOffset = undefined, focus = true) {
+    const area = this.shadowRoot.getElementById("text");
+    const [start, end] = this._caret || [area.value.length, area.value.length];
     const before = area.value.slice(0, start);
-    const pad = before && !/\s$/.test(before) && insert.key !== "date" ? " " : "";
+    const pad = padBefore && before && !/\s$/.test(before) ? " " : "";
     area.value = before + pad + snippet + area.value.slice(end);
-    const cursor = start + pad.length + (insert.cursor ?? snippet.length);
-    area.focus();
+    const cursor = start + pad.length + (cursorOffset ?? snippet.length);
+    if (focus) area.focus();
     area.setSelectionRange(cursor, cursor);
+    this._caret = [cursor, cursor];
     this._text = area.value;
     this._schedulePreview();
+  }
+
+  _scheduleIcons(delay = 250) {
+    clearTimeout(this._iconTimer);
+    this._iconTimer = setTimeout(() => this._loadIcons(), delay);
+  }
+
+  async _loadIcons() {
+    const key = `${this._iconSet}|${this._iconQuery.trim().toLowerCase()}`;
+    let result = this._iconCache.get(key);
+    if (!result) {
+      try {
+        result = await this._hass.callWS({
+          type: "fichero_printer/icons", icon_set: this._iconSet, query: this._iconQuery.trim(), limit: 60,
+        });
+      } catch (error) {
+        this._notify(error?.message || String(error));
+        return;
+      }
+      this._iconCache.set(key, result);
+    }
+    if (key !== `${this._iconSet}|${this._iconQuery.trim().toLowerCase()}`) return;
+    const t = this._t;
+    const grid = this.shadowRoot.getElementById("iconGrid");
+    const note = this.shadowRoot.getElementById("iconsNote");
+    note.textContent = !result.icons.length ? t.iconNone
+      : !this._iconQuery.trim() ? t.iconSuggested
+      : result.total > result.icons.length ? t.iconMore(result.icons.length, result.total) : "";
+    grid.innerHTML = result.icons.map((icon) => `
+      <button data-name="${this._escape(icon.name)}" title="${this._iconSet}:${this._escape(icon.name)}">
+        <img src="${icon.image}" alt=""><span>${this._escape(icon.name)}</span></button>`).join("");
+    grid.querySelectorAll("button").forEach((button) => {
+      button.onclick = () => this._insertText(`[${this._iconSet}:${button.dataset.name}] `, true, undefined, false);
+    });
   }
 
   async _print(text, withPicture = false) {
@@ -473,6 +571,13 @@ class FicheroPrinterCard extends HTMLElement {
     for (const button of $("chips").children) {
       const insert = INSERTS.find((item) => item.key === button.dataset.key);
       button.querySelector("span").textContent = insert.label || t[insert.key];
+    }
+    $("icons").hidden = !this._iconsOpen;
+    $("iconQuery").placeholder = t.iconSearch;
+    $("iconsClose").title = t.close;
+    $("iconsClose").setAttribute("aria-label", t.close);
+    for (const button of this.shadowRoot.querySelectorAll(".sets button")) {
+      button.classList.toggle("on", button.dataset.set === this._iconSet);
     }
     const picture = $("picture");
     picture.hidden = !this._image;

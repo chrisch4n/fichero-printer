@@ -127,6 +127,90 @@ def icon_codepoint(kind: str, name: str) -> int:
     return names[key]
 
 
+# Shown in the card's icon picker before anything is searched.
+SUGGESTED_ICONS = {
+    "mdi": (
+        "fridge fridge-outline snowflake food food-apple silverware-fork-knife cup coffee "
+        "bottle-wine cake-variant calendar calendar-clock home sofa bed washing-machine "
+        "spray-bottle toolbox screwdriver cable-data battery lightbulb pill flower leaf "
+        "package-variant-closed tag key gift heart star alert check-bold close-thick "
+        "arrow-up-bold wifi"
+    ).split(),
+    "m3o": (
+        "kitchen ac_unit nutrition restaurant local_cafe coffee liquor cake calendar_today "
+        "event home weekend chair bed local_laundry_service cleaning_services build "
+        "construction cable battery_full lightbulb medication local_florist eco inventory_2 "
+        "sell key redeem favorite star warning check close arrow_upward wifi"
+    ).split(),
+}
+
+
+# Icon names are English; common German search words find them too
+# (several words when MDI and Material Symbols name the same thing differently).
+GERMAN_TERMS = {
+    "kühlschrank": "fridge kitchen", "kuehlschrank": "fridge kitchen",
+    "gefrier": "snowflake ac-unit freezer", "tiefkühl": "snowflake ac-unit freezer",
+    "eis": "ice snowflake", "kalt": "snowflake ac-unit", "essen": "food restaurant",
+    "lebensmittel": "food nutrition grocery", "küche": "kitchen", "kueche": "kitchen",
+    "kaffee": "coffee", "tee": "tea", "tasse": "cup local-cafe", "flasche": "bottle",
+    "wein": "wine", "bier": "beer", "kuchen": "cake", "torte": "cake", "apfel": "apple",
+    "obst": "fruit nutrition", "brot": "bread", "fleisch": "steak", "fisch": "fish",
+    "milch": "cup", "ei": "egg", "kalender": "calendar", "datum": "calendar event",
+    "uhr": "clock schedule", "zeit": "clock schedule", "haus": "home", "wohnung": "home",
+    "bett": "bed", "stuhl": "chair", "sofa": "sofa weekend", "tür": "door", "fenster": "window",
+    "wasch": "wash laundry", "wäsche": "laundry", "putz": "spray cleaning",
+    "werkzeug": "tool build", "schraube": "screw", "kabel": "cable", "batterie": "battery",
+    "akku": "battery", "lampe": "lamp lightbulb", "licht": "light", "medizin": "medic pill",
+    "tablette": "pill medication", "pflanze": "plant eco", "blume": "flower florist",
+    "blatt": "leaf eco", "paket": "package inventory", "karton": "package inventory",
+    "schlüssel": "key", "schluessel": "key", "geschenk": "gift redeem", "herz": "heart favorite",
+    "stern": "star", "warnung": "alert warning", "achtung": "alert warning", "haken": "check",
+    "kreuz": "close", "pfeil": "arrow", "auto": "car", "fahrrad": "bike", "hund": "dog",
+    "katze": "cat", "baby": "baby", "musik": "music", "buch": "book", "garten": "flower yard",
+    "keller": "stairs", "bad": "bathtub", "dusche": "shower", "müll": "delete", "muell": "delete",
+}
+
+
+def search_icons(kind: str, query: str = "", limit: int = 60) -> tuple[list[str], int]:
+    """Icon names of one set matching a search, best matches first, and the total."""
+    kind = kind.lower()
+    names = _icon_codepoints(kind)
+    words = query.lower().replace("_", "-").split()
+    if not words:
+        suggested = [name for name in SUGGESTED_ICONS[kind] if name in names]
+        return suggested[:limit], len(suggested)
+    # Each word matches itself or its English translation.
+    options = [{word, *GERMAN_TERMS.get(word, "").split()} for word in words]
+
+    def label(name: str) -> str:
+        return name.replace("_", "-")
+
+    matches = [
+        name for name in names if all(any(option in label(name) for option in group) for group in options)
+    ]
+    firsts = options[0]
+    matches.sort(
+        key=lambda name: (
+            label(name) not in firsts,
+            not any(label(name).startswith(first) for first in firsts),
+            len(name),
+            name,
+        )
+    )
+    return matches[:limit], len(matches)
+
+
+def render_icon_png(kind: str, name: str, size: int = 36) -> bytes:
+    """A black icon on a transparent background, as printed."""
+    font = ImageFont.truetype(str(ICON_FONTS[kind.lower()][0]), size)
+    glyph = chr(icon_codepoint(kind, name))
+    image = Image.new("LA", (size, size), (0, 0))
+    ImageDraw.Draw(image).text((size / 2, size / 2), glyph, font=font, fill=(0, 255), anchor="mm")
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", optimize=True)
+    return buffer.getvalue()
+
+
 class _Icons:
     """Map inline icons to private-use placeholder characters."""
 

@@ -165,6 +165,8 @@ inline tokens:
 | `[qr:https://example.com]` | A QR code, e.g. a link or `WIFI:S:Guest;T:WPA;P:secret;;` |
 | `[barcode:4006381333931]` | A Code 128 barcode with its text underneath |
 
+In the card, **Icon** opens a picker that searches both icon sets (English names, plus common German words such as *kühlschrank*) and shows each icon as it prints; tap one to insert it.
+
 Emoji such as 🍕 or ❄️ are printed with the bundled Noto Emoji font. A QR code
 or barcode written before the text is placed to its left, otherwise to its
 right; the text is fitted into the remaining space:

@@ -261,3 +261,16 @@ def test_image_token_needs_a_picture_and_only_one_fits():
         render.render_label("[img] Tomate", 240)
     with pytest.raises(ValueError, match="Only one image"):
         render.render_label("[img] [img]", 240, picture=_photo())
+
+
+def test_icon_search_finds_names_and_german_words():
+    names, total = render.search_icons("mdi", "fridge", 5)
+    assert names[0] == "fridge" and total >= 5
+    assert "kitchen" in render.search_icons("m3o", "kühlschrank")[0]
+    suggested, _ = render.search_icons("m3o", "")
+    assert suggested and all(render.icon_codepoint("m3o", name) for name in suggested)
+    assert render.search_icons("mdi", "no-such-icon-anywhere") == ([], 0)
+
+
+def test_icon_preview_is_a_png():
+    assert render.render_icon_png("mdi", "fridge").startswith(b"\x89PNG")

@@ -28,11 +28,18 @@ from .const import (
     SERVICE_PRINT,
     SERVICE_SAVE_FAVORITE,
     VERSION,
+    WS_ICONS,
     WS_PREVIEW,
 )
 from .images import async_load_image
 from .manager import FicheroManager
-from .render import DOTS_PER_MM, MAX_TEXT_LENGTH, render_preview_png
+from .render import (
+    DOTS_PER_MM,
+    MAX_TEXT_LENGTH,
+    render_icon_png,
+    render_preview_png,
+    search_icons,
+)
 from .settings import entry_settings
 
 SERVICE_ENTRY_SCHEMA = vol.Schema({vol.Required("config_entry_id"): cv.string})
@@ -71,6 +78,7 @@ async def async_setup(hass: HomeAssistant, _config: dict) -> bool:
     # an older card script from the browser cache after a HACS update.
     add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
     websocket_api.async_register_command(hass, ws_preview)
+    websocket_api.async_register_command(hass, ws_icons)
 
     def manager_for(call: ServiceCall) -> FicheroManager:
         entry = hass.config_entries.async_get_entry(call.data["config_entry_id"])
@@ -179,3 +187,35 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await entry.runtime_data.async_stop()
     await entry.runtime_data.async_disconnect(power_off=False)
     return True
+
+
+def _icon_results(icon_set: str, query: str, limit: int) -> dict:
+    names, total = search_icons(icon_set, query, limit)
+    return {
+        "icons": [
+            {
+                "name": name,
+                "image": "data:image/png;base64,"
+                + base64.b64encode(render_icon_png(icon_set, name)).decode(),
+            }
+            for name in names
+        ],
+        "total": total,
+    }
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_ICONS,
+        vol.Optional("icon_set", default="mdi"): vol.In(["mdi", "m3o"]),
+        vol.Optional("query", default=""): vol.All(str, vol.Length(max=60)),
+        vol.Optional("limit", default=60): vol.All(int, vol.Range(min=1, max=120)),
+    }
+)
+@websocket_api.async_response
+async def ws_icons(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Search the bundled icon fonts and return previews as they print."""
+    result = await hass.async_add_executor_job(
+        _icon_results, msg["icon_set"], msg["query"], msg["limit"]
+    )
+    connection.send_result(msg["id"], result)

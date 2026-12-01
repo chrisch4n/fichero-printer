@@ -123,7 +123,7 @@
     },
     "print_label": {
       "name": "Print label",
-      "description": "Fit text, icons, emoji, QR codes and barcodes on a label and print it, connecting first when needed.",
+      "description": "Fit text, icons, emoji, QR codes, barcodes and an image on a label and print it, connecting first when needed.",
       "fields": {
         "config_entry_id": {
           "name": "Printer",
@@ -131,7 +131,7 @@
         },
         "text": {
           "name": "Text",
-          "description": "Label text. Inline tokens: [mdi:fridge] or [m3o:kitchen] for icons, [qr:text or link] for a QR code, [barcode:12345] for a Code 128 barcode. Emoji are supported."
+          "description": "Label text. Inline tokens: [mdi:fridge] or [m3o:kitchen] for icons, [qr:text or link] for a QR code, [barcode:12345] for a Code 128 barcode, [img] to place the image. Emoji are supported."
         },
         "copies": {
           "name": "Copies",
@@ -140,6 +140,22 @@
         "multiline": {
           "name": "Multiline",
           "description": "Keep typed line breaks and print each line on its own row, wrapping only lines that would get too small."
+        },
+        "image": {
+          "name": "Image",
+          "description": "Picture to print beside the text, as a URL, a /local/ path (config/www) or a file in an allowed folder."
+        },
+        "image_entity": {
+          "name": "Image entity",
+          "description": "Print the current picture of a camera or image entity."
+        },
+        "dither": {
+          "name": "Dither",
+          "description": "Turn grey tones into dot patterns (photos). Off prints pure black and white (logos, line art)."
+        },
+        "image_data": {
+          "name": "Image data",
+          "description": "Base64 image or data URL, as sent by the dashboard card."
         }
       }
     },

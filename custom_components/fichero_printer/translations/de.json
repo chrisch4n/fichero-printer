@@ -123,7 +123,7 @@
     },
     "print_label": {
       "name": "Etikett drucken",
-      "description": "Passt Text, Icons, Emojis, QR-Codes und Barcodes auf ein Etikett ein und druckt es; verbindet sich bei Bedarf vorher.",
+      "description": "Passt Text, Icons, Emojis, QR-Codes, Barcodes und ein Bild auf ein Etikett ein und druckt es; verbindet sich bei Bedarf vorher.",
       "fields": {
         "config_entry_id": {
           "name": "Drucker",
@@ -131,7 +131,7 @@
         },
         "text": {
           "name": "Text",
-          "description": "Etikettentext. Platzhalter: [mdi:fridge] oder [m3o:kitchen] für Icons, [qr:Text oder Link] für einen QR-Code, [barcode:12345] für einen Code-128-Barcode. Emojis werden unterstützt."
+          "description": "Etikettentext. Platzhalter: [mdi:fridge] oder [m3o:kitchen] für Icons, [qr:Text oder Link] für einen QR-Code, [barcode:12345] für einen Code-128-Barcode, [img] für die Position des Bildes. Emojis werden unterstützt."
         },
         "copies": {
           "name": "Anzahl",
@@ -140,6 +140,22 @@
         "multiline": {
           "name": "Mehrzeilig",
           "description": "Behält Zeilenumbrüche bei und druckt jede Zeile einzeln; umgebrochen wird nur, wenn eine Zeile sonst zu klein würde."
+        },
+        "image": {
+          "name": "Bild",
+          "description": "Bild neben dem Text, als URL, als /local/-Pfad (config/www) oder als Datei in einem erlaubten Ordner."
+        },
+        "image_entity": {
+          "name": "Bild-Entität",
+          "description": "Druckt das aktuelle Bild einer Kamera- oder Bild-Entität."
+        },
+        "dither": {
+          "name": "Rastern",
+          "description": "Wandelt Graustufen in Punktmuster um (Fotos). Aus: reines Schwarz-Weiß (Logos, Strichgrafiken)."
+        },
+        "image_data": {
+          "name": "Bilddaten",
+          "description": "Base64-Bild oder Data-URL, wie sie die Dashboard-Karte sendet."
         }
       }
     },

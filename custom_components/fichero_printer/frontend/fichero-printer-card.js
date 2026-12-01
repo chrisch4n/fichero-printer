@@ -18,7 +18,12 @@ const STRINGS = {
     date: "Date",
     preview: "Preview",
     previewEmpty: "Type something to see the label",
-    help: "Icons: [mdi:fridge] or [m3o:kitchen] · QR: [qr:https://…] · Barcode: [barcode:12345] · Emoji work too",
+    help: "Icons: [mdi:fridge] or [m3o:kitchen] · QR: [qr:https://…] · Barcode: [barcode:12345] · Emoji work too · An image goes left, or where you write [img]",
+    image: "Image",
+    dither: "Dither (photos)",
+    ditherHint: "Grey tones become dot patterns. Off: pure black and white for logos and line art.",
+    removeImage: "Remove image",
+    imageError: "This file could not be read as an image",
     missing: "No Fichero printer status entity found.",
     entity: "Printer status entity",
     titleField: "Title",
@@ -50,7 +55,12 @@ const STRINGS = {
     date: "Datum",
     preview: "Vorschau",
     previewEmpty: "Tippe einen Text, um das Etikett zu sehen",
-    help: "Icons: [mdi:fridge] oder [m3o:kitchen] · QR: [qr:https://…] · Barcode: [barcode:12345] · Emojis gehen auch",
+    help: "Icons: [mdi:fridge] oder [m3o:kitchen] · QR: [qr:https://…] · Barcode: [barcode:12345] · Emojis gehen auch · Ein Bild steht links oder dort, wo du [img] schreibst",
+    image: "Bild",
+    dither: "Rastern (Fotos)",
+    ditherHint: "Graustufen werden zu Punktmustern. Aus: reines Schwarz-Weiß für Logos und Strichgrafiken.",
+    removeImage: "Bild entfernen",
+    imageError: "Die Datei konnte nicht als Bild gelesen werden",
     missing: "Keine Statusentität eines Fichero-Druckers gefunden.",
     entity: "Statusentität des Druckers",
     titleField: "Titel",
@@ -65,7 +75,12 @@ const STRINGS = {
   },
 };
 
+// The printhead is 96 dots high; twice that keeps detail for scaling down.
+const IMAGE_MAX_HEIGHT = 192;
+const IMAGE_MAX_WIDTH = 1600;
+
 const INSERTS = [
+  { key: "image", icon: "mdi:image-outline" },
   { key: "icon", icon: "mdi:emoticon-outline", text: "[mdi:]", cursor: 5 },
   { key: "qr", icon: "mdi:qrcode", label: "QR", text: "[qr:]", cursor: 4 },
   { key: "barcode", icon: "mdi:barcode", label: "Barcode", text: "[barcode:]", cursor: 9 },
@@ -74,6 +89,10 @@ const INSERTS = [
 
 // Renderer messages from the integration, translated for the preview line.
 const ERRORS_DE = [
+  [/^No image to print for \[img\]$/, "Für [img] ist kein Bild ausgewählt"],
+  [/^Only one image fits on a label$/, "Es passt nur ein Bild auf ein Etikett"],
+  [/^Not a readable image: (.+)$/, "Kein lesbares Bild: $1"],
+  [/^The image is larger than 10 MB$/, "Das Bild ist größer als 10 MB"],
   [/^(Could not connect to the printer: )?Printer not found - is it switched on\?$/, "Drucker nicht gefunden – ist er eingeschaltet?"],
   [/^Could not connect to the printer: (.+)$/, "Keine Verbindung zum Drucker: $1"],
   [/^Printer is not ready \(paper, cover, heat, or status error\)$/, "Drucker nicht bereit (Papier, Deckel, Hitze oder Statusfehler)"],
@@ -115,6 +134,8 @@ class FicheroPrinterCard extends HTMLElement {
     this._text = "";
     this._copies = 1;
     this._multiline = false;
+    this._image = null; // { data, name }
+    this._dither = true;
     this._busy = false;
     this._hiddenFavorites = new Set();
     this._previewTimer = null;
@@ -231,6 +252,11 @@ class FicheroPrinterCard extends HTMLElement {
         .chips { display: flex; flex-wrap: wrap; gap: 6px; }
         .chips button { padding: 6px 12px; font-size: .85rem; }
         .help { font-size: .78rem; color: var(--secondary-text-color); line-height: 1.4; }
+        .picture { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px;
+          border: 1px solid var(--divider-color); }
+        .picture img { width: 44px; height: 44px; object-fit: contain; border-radius: 6px; background: #fff; flex: none; }
+        .picture .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+        .picture button { padding: 6px 10px; }
         .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
         .spacer { flex: 1; }
         .stepper { display: inline-flex; align-items: center; border: 1px solid var(--divider-color); border-radius: 999px; }
@@ -266,6 +292,13 @@ class FicheroPrinterCard extends HTMLElement {
         </div>
         <textarea id="text" maxlength="500"></textarea>
         <div class="chips" id="chips"></div>
+        <input type="file" id="file" accept="image/*" hidden>
+        <div class="picture" id="picture" hidden>
+          <img id="thumb" alt="">
+          <span class="name" id="pictureName"></span>
+          <label class="toggle" id="ditherWrap"><input id="dither" type="checkbox" checked> <span id="ditherLabel"></span></label>
+          <button id="removePicture" class="ghost" aria-label="">×</button>
+        </div>
         <div class="help" id="help"></div>
         <div class="row">
           <div class="stepper"><button id="minus" aria-label="-">−</button><span id="copies">1</span><button id="plus" aria-label="+">+</button></div>
@@ -288,7 +321,10 @@ class FicheroPrinterCard extends HTMLElement {
     $("minus").onclick = () => { this._copies = Math.max(1, this._copies - 1); this._update(); };
     $("plus").onclick = () => { this._copies = Math.min(100, this._copies + 1); this._update(); };
     $("connection").onclick = () => this._call(this._state?.attributes.connected ? "disconnect" : "connect");
-    $("print").onclick = () => this._print(this._text);
+    $("print").onclick = () => this._print(this._text, true);
+    $("file").addEventListener("change", (event) => this._loadPicture(event.target.files?.[0]));
+    $("dither").addEventListener("change", (event) => { this._dither = event.target.checked; this._schedulePreview(0); });
+    $("removePicture").onclick = () => { this._image = null; $("file").value = ""; this._update(); this._schedulePreview(0); };
     $("favorite").onclick = () => this._call("save_favorite", { text: this._text });
 
     const chips = $("chips");
@@ -302,7 +338,34 @@ class FicheroPrinterCard extends HTMLElement {
     this._built = true;
   }
 
+  _loadPicture(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onerror = () => this._notify(this._t.imageError);
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => this._notify(this._t.imageError);
+      img.onload = () => {
+        // Scale down in the browser so only a small PNG travels to Home Assistant.
+        const scale = Math.min(1, IMAGE_MAX_HEIGHT / img.naturalHeight, IMAGE_MAX_WIDTH / img.naturalWidth);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        this._image = { data: canvas.toDataURL("image/png"), name: file.name };
+        this._update();
+        this._schedulePreview(0);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
   _insert(insert) {
+    if (insert.key === "image") {
+      this.shadowRoot.getElementById("file").click();
+      return;
+    }
     const area = this.shadowRoot.getElementById("text");
     const snippet = insert.key === "date" ? today(language(this._hass)) : insert.text;
     const start = area.selectionStart ?? area.value.length;
@@ -317,13 +380,19 @@ class FicheroPrinterCard extends HTMLElement {
     this._schedulePreview();
   }
 
-  async _print(text) {
-    if (!text.trim()) return;
-    await this._call("print_label", { text, copies: this._copies, multiline: this._multiline });
+  async _print(text, withPicture = false) {
+    const picture = withPicture ? this._image : null;
+    if (!text.trim() && !picture) return;
+    const data = { text, copies: this._copies, multiline: this._multiline };
+    if (picture) Object.assign(data, { image_data: picture.data, dither: this._dither });
+    await this._call("print_label", data);
   }
 
   _currentPreviewKey() {
-    return JSON.stringify([this._text, this._multiline, this._state?.attributes.label_length_mm]);
+    return JSON.stringify([
+      this._text, this._multiline, this._state?.attributes.label_length_mm,
+      this._image?.data.length, this._image?.name, this._image && this._dither,
+    ]);
   }
 
   _schedulePreview(delay = 350) {
@@ -341,19 +410,21 @@ class FicheroPrinterCard extends HTMLElement {
     const t = this._t;
     const image = $("image"), empty = $("empty"), message = $("previewMsg");
     $("label").style.aspectRatio = `${state.attributes.label_length_mm || 30} / 14`;
-    if (!this._text.trim()) {
+    if (!this._text.trim() && !this._image) {
       image.hidden = true; empty.hidden = false; empty.textContent = t.previewEmpty;
       message.textContent = ""; message.classList.remove("bad");
       return;
     }
     const seq = ++this._previewSeq;
     try {
-      const result = await this._hass.callWS({
+      const request = {
         type: "fichero_printer/preview",
         config_entry_id: state.attributes.config_entry_id,
         text: this._text,
         multiline: this._multiline,
-      });
+      };
+      if (this._image) Object.assign(request, { image_data: this._image.data, dither: this._dither });
+      const result = await this._hass.callWS(request);
       if (seq !== this._previewSeq) return;
       image.src = result.image; image.hidden = false; empty.hidden = true;
       message.textContent = ""; message.classList.remove("bad");
@@ -402,6 +473,17 @@ class FicheroPrinterCard extends HTMLElement {
     for (const button of $("chips").children) {
       const insert = INSERTS.find((item) => item.key === button.dataset.key);
       button.querySelector("span").textContent = insert.label || t[insert.key];
+    }
+    const picture = $("picture");
+    picture.hidden = !this._image;
+    if (this._image) {
+      $("thumb").src = this._image.data;
+      $("pictureName").textContent = this._image.name;
+      $("dither").checked = this._dither;
+      $("ditherLabel").textContent = t.dither;
+      $("ditherWrap").title = t.ditherHint;
+      $("removePicture").title = t.removeImage;
+      $("removePicture").setAttribute("aria-label", t.removeImage);
     }
     const disabled = this._busy;
     for (const id of ["connection", "print", "favorite"]) $(id).disabled = disabled;

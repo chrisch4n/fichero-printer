@@ -212,3 +212,52 @@ def test_only_a_code_is_fine_but_empty_is_not():
         render.render_label("[qr:]", 240)
     with pytest.raises(ValueError):
         render.render_label("   ", 240)
+
+
+# --- Pictures -----------------------------------------------------------------------
+
+def _photo():
+    from PIL import ImageDraw
+
+    photo = Image.new("RGB", (400, 300), "white")
+    draw = ImageDraw.Draw(photo)
+    for x in range(400):
+        draw.line((x, 0, x, 299), fill=(x * 255 // 400,) * 3)
+    return photo
+
+
+def test_picture_alone_fills_the_printhead():
+    label = render.render_label("", 240, picture=_photo())
+    assert _ink_height(label, 0, 240) >= render.MAX_HEIGHT_PX - 2
+
+
+def test_picture_goes_left_unless_placed_with_img():
+    dark = Image.new("RGB", (400, 300), (40, 40, 40))
+    left = render.render_label("Tomate", 240, picture=dark, dither=False)
+    right = render.render_label("Tomate [img]", 240, picture=dark, dither=False)
+    assert _ink_height(left, 0, 60) > 80 > _ink_height(right, 0, 60)
+    assert _ink_height(right, 180, 240) > 80
+
+
+def test_dither_and_threshold_differ():
+    assert render.render_label("", 240, picture=_photo()).tobytes() != render.render_label(
+        "", 240, picture=_photo(), dither=False
+    ).tobytes()
+
+
+def test_transparent_areas_stay_white():
+    from PIL import ImageOps
+
+    logo = Image.new("RGBA", (100, 100), (0, 0, 0, 0))
+    logo.paste((0, 0, 0, 255), (40, 40, 60, 60))
+    label = ImageOps.invert(render.render_label("", 240, picture=logo, dither=False).convert("L"))
+    box = label.getbbox()
+    # Only the small black square inks, scaled to the printhead height.
+    assert box is not None and box[2] - box[0] < 40
+
+
+def test_image_token_needs_a_picture_and_only_one_fits():
+    with pytest.raises(ValueError, match="No image"):
+        render.render_label("[img] Tomate", 240)
+    with pytest.raises(ValueError, match="Only one image"):
+        render.render_label("[img] [img]", 240, picture=_photo())

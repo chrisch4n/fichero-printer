@@ -419,9 +419,16 @@ class FicheroManager:
             await self._send(data[offset : offset + 200])
             await asyncio.sleep(0.02)
 
-    async def async_print(self, text: str, copies: int, multiline: bool = False) -> None:
+    async def async_print(
+        self,
+        text: str,
+        copies: int,
+        multiline: bool = False,
+        picture=None,
+        dither: bool = True,
+    ) -> None:
         text = text.strip()
-        if not text:
+        if not text and picture is None:
             raise HomeAssistantError("Label text cannot be empty")
         if not 1 <= copies <= 100:
             raise HomeAssistantError("Copies must be between 1 and 100")
@@ -431,7 +438,7 @@ class FicheroManager:
         # Render before waking the printer so invalid text fails fast.
         try:
             raster = await self.hass.async_add_executor_job(
-                render_text_raster, text, label_rows, multiline, offset_px
+                render_text_raster, text, label_rows, multiline, offset_px, picture, dither
             )
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err

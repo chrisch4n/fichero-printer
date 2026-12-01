@@ -176,6 +176,31 @@ data:
   text: "[qr:WIFI:S:Guest;T:WPA;P:secret;;] Guest Wi-Fi"
 ```
 
+### Images
+
+Print a picture beside the text, or on its own. In the card, tap **Image** and
+choose a file; it is scaled down in the browser. In actions, pass one of:
+
+| Field | Source |
+| --- | --- |
+| `image` | A URL, a `/local/…` path (the `www` folder) or a file in a folder listed under `allowlist_external_dirs` |
+| `image_entity` | The current picture of a `camera.*` or `image.*` entity |
+| `image_data` | A base64 image or data URL (used by the card) |
+
+The picture is scaled to the printhead and printed in black and white:
+`dither: true` (default) turns grey tones into dot patterns for photos,
+`dither: false` uses a plain threshold for logos and line art. Transparent
+areas stay white. The picture goes left of the text, or where the text
+contains `[img]`:
+
+```yaml
+action: fichero_printer.print_label
+data:
+  config_entry_id: !input printer
+  text: "Front door [img]"
+  image_entity: camera.front_door
+```
+
 ### Print offset
 
 Some printers start a label slightly early or late, so the content is not

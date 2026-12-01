@@ -6,10 +6,12 @@ Label text may contain inline tokens:
   Material Symbols (outlined) icon, drawn inline like a character.
 * ``[qr:https://example.com]`` - a QR code.
 * ``[barcode:4006381333931]`` - a Code 128 barcode with its text underneath.
+* ``[img]`` - where to place an image passed alongside the text (without the
+  token an image goes left of the text).
 
-Emoji are printed with the bundled Noto Emoji font. QR codes and barcodes are
-placed beside the text: tokens before the first text go left, all others go
-right. Everything is fitted to the label at the largest possible size.
+Emoji are printed with the bundled Noto Emoji font. QR codes, barcodes and
+images are placed beside the text: tokens before the first text go left, all
+others go right. Everything is fitted to the label at the largest possible size.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ import json
 from pathlib import Path
 import re
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 try:  # Package-relative when loaded by Home Assistant, plain for unit tests.
     from .barcode import code128_modules
@@ -67,7 +69,11 @@ ICON_FONTS = {
 ICON_SCALE = 1.15
 EMOJI_SCALE = 0.95
 
-TOKEN_RE = re.compile(r"\[\s*(mdi|m3o|qr|barcode)\s*:\s*([^\]]*?)\s*\]", re.IGNORECASE)
+TOKEN_RE = re.compile(
+    r"\[\s*(?:(img)|(mdi|m3o|qr|barcode)\s*:\s*([^\]]*?))\s*\]", re.IGNORECASE
+)
+# An image may take at most this share of the label when text sits beside it.
+IMAGE_SHARE_WITH_TEXT = 0.6
 # Inline icons are carried through wrapping as characters from Supplementary
 # Private Use Area-A, which no bundled text font uses.
 _ICON_BASE = 0xF0000
@@ -147,11 +153,12 @@ def _parse(text: str):
     for match in TOKEN_RE.finditer(text):
         parts.append(text[position : match.start()])
         position = match.end()
-        kind, value = match.group(1).lower(), match.group(2)
+        kind = (match.group(1) or match.group(2)).lower()
+        value = match.group(3)
         if kind in ("mdi", "m3o"):
             parts.append(icons.placeholder(kind, value))
             continue
-        if not value:
+        if kind != "img" and not value:
             raise ValueError(f"{kind} content cannot be empty")
         seen_text = any(part.strip() for part in parts)
         (trailing if seen_text else leading).append((kind, value))
@@ -320,20 +327,54 @@ def _barcode_image(data: str, max_width: int) -> Image.Image:
     return image
 
 
-def _code_image(kind: str, value: str, max_width: int) -> Image.Image:
+def _picture_image(picture: Image.Image, max_width: int, dither: bool) -> Image.Image:
+    """Scale a picture to the printhead and reduce it to black and white."""
+    if picture.mode in ("RGBA", "LA", "PA") or (picture.mode == "P" and "transparency" in picture.info):
+        # Transparent areas print as paper, not as black.
+        rgba = picture.convert("RGBA")
+        background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        background.alpha_composite(rgba)
+        picture = background
+    gray = ImageOps.autocontrast(picture.convert("L"), cutoff=1)
+    scale = min(MAX_HEIGHT_PX / gray.height, max_width / gray.width)
+    size = (max(1, round(gray.width * scale)), max(1, round(gray.height * scale)))
+    gray = gray.resize(size, Image.Resampling.LANCZOS)
+    return gray.convert("1", dither=Image.Dither.FLOYDSTEINBERG if dither else Image.Dither.NONE)
+
+
+def _code_image(
+    kind: str, value: str | None, max_width: int, picture: Image.Image | None = None, dither: bool = True
+) -> Image.Image:
+    if kind == "img":
+        return _picture_image(picture, max_width, dither)
     return _qr_image(value) if kind == "qr" else _barcode_image(value, max_width)
 
 
-def render_label(text: str, label_rows: int, multiline: bool = False) -> Image.Image:
+def render_label(
+    text: str,
+    label_rows: int,
+    multiline: bool = False,
+    picture: Image.Image | None = None,
+    dither: bool = True,
+) -> Image.Image:
     """Render the label as it is read: ``label_rows`` wide, printhead high.
 
     By default everything is one line: line breaks become spaces so a label
     only shrinks horizontally. With ``multiline`` typed line breaks are kept
     and a line is only wrapped on spaces if it would otherwise get too small.
+    ``picture`` is printed in black and white beside the text, dithered for
+    photos or with a plain threshold for logos and line art.
     """
     if len(text) > MAX_TEXT_LENGTH:
         raise ValueError(f"Label text is limited to {MAX_TEXT_LENGTH} characters")
     leading, body, trailing, icons = _parse(text)
+    image_tokens = [code for code in leading + trailing if code[0] == "img"]
+    if len(image_tokens) > 1:
+        raise ValueError("Only one image fits on a label")
+    if image_tokens and picture is None:
+        raise ValueError("No image to print for [img]")
+    if picture is not None and not image_tokens:
+        leading.insert(0, ("img", None))
     if multiline:
         lines = [" ".join(line.split()) for line in body.splitlines()]
     else:
@@ -349,7 +390,9 @@ def render_label(text: str, label_rows: int, multiline: bool = False) -> Image.I
     images = []
     for kind, value in codes:
         share = max(1, code_budget // len(codes) - BLOCK_GAP_PX * (len(codes) - 1))
-        images.append(_code_image(kind, value, share))
+        if kind == "img" and lines:
+            share = min(share, int(available * IMAGE_SHARE_WITH_TEXT))
+        images.append(_code_image(kind, value, share, picture, dither))
     blocks_width = sum(image.width for image in images) + BLOCK_GAP_PX * len(images)
     if not lines:
         blocks_width -= BLOCK_GAP_PX
@@ -407,15 +450,27 @@ def image_to_raster(image: Image.Image, offset_px: int = 0) -> bytes:
 
 
 def render_text_raster(
-    text: str, label_rows: int, multiline: bool = False, offset_px: int = 0
+    text: str,
+    label_rows: int,
+    multiline: bool = False,
+    offset_px: int = 0,
+    picture: Image.Image | None = None,
+    dither: bool = True,
 ) -> bytes:
-    """Fit text (with optional icons and codes) and return printer rows."""
-    return image_to_raster(render_label(text, label_rows, multiline), offset_px)
+    """Fit text (with optional icons, codes and an image) and return printer rows."""
+    return image_to_raster(render_label(text, label_rows, multiline, picture, dither), offset_px)
 
 
-def render_preview_png(text: str, label_rows: int, multiline: bool = False, scale: int = 2) -> bytes:
+def render_preview_png(
+    text: str,
+    label_rows: int,
+    multiline: bool = False,
+    scale: int = 2,
+    picture: Image.Image | None = None,
+    dither: bool = True,
+) -> bytes:
     """Render a PNG preview of the label as it will be read."""
-    image = render_label(text, label_rows, multiline).convert("L")
+    image = render_label(text, label_rows, multiline, picture, dither).convert("L")
     if scale > 1:
         image = image.resize((image.width * scale, image.height * scale), Image.Resampling.NEAREST)
     buffer = io.BytesIO()

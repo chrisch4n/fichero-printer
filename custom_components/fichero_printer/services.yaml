@@ -30,8 +30,8 @@ print_label:
           integration: fichero_printer
     text:
       name: Text
-      description: "Label text. Inline tokens: [mdi:fridge] or [m3o:kitchen] for icons, [qr:text or link] for a QR code, [barcode:12345] for a Code 128 barcode. Emoji are supported."
-      required: true
+      description: "Label text. Inline tokens: [mdi:fridge] or [m3o:kitchen] for icons, [qr:text or link] for a QR code, [barcode:12345] for a Code 128 barcode, [img] to place the image. Emoji are supported."
+      required: false
       example: "[mdi:fridge] Milk"
       selector:
         text:
@@ -50,6 +50,32 @@ print_label:
       default: false
       selector:
         boolean:
+    image:
+      name: Image
+      description: Picture to print beside the text, as a URL, a /local/ path (config/www) or a file in an allowed folder.
+      example: /local/logo.png
+      selector:
+        text:
+    image_entity:
+      name: Image entity
+      description: Print the current picture of a camera or image entity.
+      selector:
+        entity:
+          domain:
+            - camera
+            - image
+    dither:
+      name: Dither
+      description: Turn grey tones into dot patterns (photos). Off prints pure black and white (logos, line art).
+      default: true
+      selector:
+        boolean:
+    image_data:
+      name: Image data
+      description: Base64 image or data URL, as sent by the dashboard card.
+      advanced: true
+      selector:
+        text:
 save_favorite:
   name: Save favorite
   description: Save label text as a shortcut on the dashboard card.

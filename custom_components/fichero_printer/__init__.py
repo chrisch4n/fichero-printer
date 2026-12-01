@@ -30,17 +30,26 @@ from .const import (
     VERSION,
     WS_PREVIEW,
 )
+from .images import async_load_image
 from .manager import FicheroManager
 from .render import DOTS_PER_MM, MAX_TEXT_LENGTH, render_preview_png
 from .settings import entry_settings
 
 SERVICE_ENTRY_SCHEMA = vol.Schema({vol.Required("config_entry_id"): cv.string})
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+# Card uploads are scaled down in the browser; this only guards the socket.
+MAX_IMAGE_DATA = 4 * 1024 * 1024
+# Text may be empty when an image is given; the manager rejects a label
+# with neither.
 SERVICE_PRINT_SCHEMA = SERVICE_ENTRY_SCHEMA.extend(
     {
-        vol.Required("text"): cv.string,
+        vol.Optional("text", default=""): cv.string,
         vol.Optional("copies", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
         vol.Optional("multiline", default=False): cv.boolean,
+        vol.Exclusive("image", "image"): cv.string,
+        vol.Exclusive("image_entity", "image"): cv.entity_domain(["camera", "image"]),
+        vol.Exclusive("image_data", "image"): vol.All(cv.string, vol.Length(max=MAX_IMAGE_DATA)),
+        vol.Optional("dither", default=True): cv.boolean,
     }
 )
 SERVICE_SAVE_FAVORITE_SCHEMA = SERVICE_ENTRY_SCHEMA.extend({vol.Required("text"): cv.string})
@@ -76,7 +85,20 @@ async def async_setup(hass: HomeAssistant, _config: dict) -> bool:
         await manager_for(call).async_disconnect()
 
     async def handle_print(call: ServiceCall) -> None:
-        await manager_for(call).async_print(call.data["text"], call.data["copies"], call.data["multiline"])
+        manager = manager_for(call)
+        picture = await async_load_image(
+            hass,
+            data=call.data.get("image_data"),
+            source=call.data.get("image"),
+            entity_id=call.data.get("image_entity"),
+        )
+        await manager.async_print(
+            call.data["text"],
+            call.data["copies"],
+            call.data["multiline"],
+            picture=picture,
+            dither=call.data["dither"],
+        )
 
     async def handle_calibrate(call: ServiceCall) -> None:
         await manager_for(call).async_calibrate_gap()
@@ -121,6 +143,8 @@ async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         vol.Required("config_entry_id"): str,
         vol.Required("text"): vol.All(str, vol.Length(max=MAX_TEXT_LENGTH)),
         vol.Optional("multiline", default=False): bool,
+        vol.Optional("image_data"): vol.All(str, vol.Length(max=MAX_IMAGE_DATA)),
+        vol.Optional("dither", default=True): bool,
     }
 )
 @websocket_api.async_response
@@ -132,10 +156,11 @@ async def ws_preview(hass: HomeAssistant, connection, msg: dict) -> None:
         return
     label_rows = int(entry_settings(entry)[CONF_LABEL_LENGTH]) * DOTS_PER_MM
     try:
+        picture = await async_load_image(hass, data=msg.get("image_data"))
         png = await hass.async_add_executor_job(
-            render_preview_png, msg["text"], label_rows, msg["multiline"]
+            render_preview_png, msg["text"], label_rows, msg["multiline"], 2, picture, msg["dither"]
         )
-    except ValueError as err:
+    except (ValueError, HomeAssistantError) as err:
         connection.send_error(msg["id"], "invalid_label", str(err))
         return
     connection.send_result(

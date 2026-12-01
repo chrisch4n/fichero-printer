@@ -308,9 +308,10 @@ def _ink_box(image):
 
 
 def test_horizontal_alignment_moves_short_text():
-    left = _ink_box(render.render_label("Milch", 240, align="left"))
-    center = _ink_box(render.render_label("Milch", 240))
-    right = _ink_box(render.render_label("Milch", 240, align="right"))
+    # Two letters reach the printhead height long before the label length.
+    left = _ink_box(render.render_label("Ei", 240, align="left"))
+    center = _ink_box(render.render_label("Ei", 240))
+    right = _ink_box(render.render_label("Ei", 240, align="right"))
     assert left[0] < center[0] < right[0]
     assert left[0] >= render.EDGE_MARGIN_PX - 2
     assert right[2] <= 240 - render.EDGE_MARGIN_PX + 2

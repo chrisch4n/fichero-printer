@@ -3,6 +3,13 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.4.2 – 2026-12-16
+
+### Added
+- Label length buttons in the card, 30 mm and 50 mm by default. They set the
+  label length entity, and the card option `label_lengths` (also in the card
+  editor) chooses which lengths are offered.
+
 ## 0.4.1 – 2026-12-01
 
 ### Added

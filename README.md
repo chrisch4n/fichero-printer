@@ -297,6 +297,15 @@ printer it discovers the status entity automatically. With multiple printers,
 select the desired status entity in the card editor. The card is served and
 registered by the integration, so no separate Lovelace resource is needed.
 
+Buttons in the card switch the label length between 30 mm and 50 mm; they set
+the printer's label length entity, so automations print on the same length.
+Choose other lengths with **Label lengths to choose from** in the card editor:
+
+```yaml
+type: custom:fichero-printer-card
+label_lengths: [30, 40, 50]
+```
+
 > The configured SwitchBot action is treated as a momentary physical press. Make
 > sure its press duration is already correct in Home Assistant, as the integration
 > deliberately does not change the SwitchBot configuration.

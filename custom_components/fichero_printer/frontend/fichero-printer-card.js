@@ -45,6 +45,8 @@ const STRINGS = {
     missing: "No Fichero printer status entity found.",
     entity: "Printer status entity",
     titleField: "Title",
+    labelLengthsField: "Label lengths to choose from (mm)",
+    labelLength: "Label",
     states: {
       disconnected: "Disconnected",
       powering_on: "Powering on",
@@ -100,6 +102,8 @@ const STRINGS = {
     missing: "Keine Statusentität eines Fichero-Druckers gefunden.",
     entity: "Statusentität des Druckers",
     titleField: "Titel",
+    labelLengthsField: "Etikettenlängen zur Auswahl (mm)",
+    labelLength: "Etikett",
     states: {
       disconnected: "Getrennt",
       powering_on: "Schaltet ein",
@@ -110,6 +114,9 @@ const STRINGS = {
     },
   },
 };
+
+// Label lengths offered as buttons unless the card configures label_lengths.
+const DEFAULT_LABEL_LENGTHS = [30, 50];
 
 const ALIGN_BUTTONS = [
   ["align", "left", "mdi:format-align-left"],
@@ -213,10 +220,14 @@ class FicheroPrinterCard extends HTMLElement {
       schema: [
         { name: "entity", selector: { entity: { domain: "sensor", integration: "fichero_printer" } } },
         { name: "title", selector: { text: {} } },
+        {
+          name: "label_lengths",
+          selector: { select: { multiple: true, custom_value: true, options: ["22", "30", "40", "50"] } },
+        },
       ],
       computeLabel: (schema) => {
         const t = STRINGS[language(document.querySelector("home-assistant")?.hass)];
-        return schema.name === "title" ? t.titleField : t.entity;
+        return { title: t.titleField, label_lengths: t.labelLengthsField }[schema.name] || t.entity;
       },
     };
   }
@@ -242,6 +253,37 @@ class FicheroPrinterCard extends HTMLElement {
   getGridOptions() { return { columns: 12, min_columns: 6 }; }
 
   get _state() { return this._entityId && this._hass?.states[this._entityId]; }
+
+  _labelLengths() {
+    const raw = this._config?.label_lengths ?? DEFAULT_LABEL_LENGTHS;
+    const values = (Array.isArray(raw) ? raw : String(raw).split(","))
+      .map((value) => Math.round(Number(value)))
+      .filter((value) => Number.isFinite(value) && value >= 10 && value <= 100);
+    return [...new Set(values)].sort((a, b) => a - b);
+  }
+
+  // The label length number entity of the same printer, from the entity registry.
+  _labelLengthEntity() {
+    const entities = this._hass?.entities || {};
+    const device = entities[this._entityId]?.device_id;
+    if (!device) return undefined;
+    const numbers = Object.values(entities).filter(
+      (entry) => entry.device_id === device && entry.entity_id.startsWith("number."),
+    );
+    const match = numbers.find((entry) => entry.translation_key === "label_length")
+      || numbers.find((entry) => (this._hass.states[entry.entity_id]?.attributes.min ?? -1) >= 10);
+    return match?.entity_id;
+  }
+
+  async _setLabelLength(mm) {
+    const entityId = this._labelLengthEntity();
+    if (!entityId) return;
+    try {
+      await this._hass.callService("number", "set_value", { entity_id: entityId, value: mm });
+    } catch (error) {
+      this._notify(translateError(error?.message || String(error), language(this._hass)));
+    }
+  }
 
   _escape(value) {
     return String(value ?? "").replace(/[&<>'"]/g, (char) => ({
@@ -324,9 +366,10 @@ class FicheroPrinterCard extends HTMLElement {
           border-radius: 999px; background: var(--card-background-color); color: var(--primary-text-color); font: inherit; }
         .sets { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 999px; overflow: hidden; flex: none; }
         .sets button { border-radius: 0; background: transparent; padding: 6px 10px; font-size: .8rem; }
-        .aligns { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 999px; overflow: hidden; }
+        .aligns, .lengths { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 999px; overflow: hidden; }
+        .lengths button { border-radius: 0; background: transparent; padding: 6px 12px; font-size: .85rem; }
         .aligns button { border-radius: 0; background: transparent; padding: 6px 9px; }
-        .aligns button.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+        .aligns button.on, .lengths button.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
         .sets button.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
         .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px;
           max-height: 260px; overflow-y: auto; }
@@ -412,6 +455,10 @@ class FicheroPrinterCard extends HTMLElement {
           <button id="removePicture" class="ghost" aria-label="">×</button>
         </div>
         <div class="help" id="help"></div>
+        <div class="row" id="lengthRow">
+          <span class="caption" id="lengthLabel"></span>
+          <span class="lengths" id="lengths"></span>
+        </div>
         <div class="row">
           <span class="caption" id="alignLabel"></span>
           <span class="aligns" id="alignH"></span>
@@ -718,6 +765,22 @@ class FicheroPrinterCard extends HTMLElement {
     for (const button of $("chips").children) {
       const insert = INSERTS.find((item) => item.key === button.dataset.key);
       button.querySelector("span").textContent = insert.label || t[insert.key];
+    }
+    const lengths = this._labelLengths();
+    $("lengthRow").hidden = !lengths.length || !this._labelLengthEntity();
+    $("lengthLabel").textContent = t.labelLength;
+    if ($("lengths").dataset.key !== lengths.join(",")) {
+      $("lengths").dataset.key = lengths.join(",");
+      $("lengths").replaceChildren(...lengths.map((mm) => {
+        const button = document.createElement("button");
+        button.dataset.mm = mm;
+        button.textContent = `${mm} mm`;
+        button.onclick = () => this._setLabelLength(mm);
+        return button;
+      }));
+    }
+    for (const button of $("lengths").children) {
+      button.classList.toggle("on", Number(button.dataset.mm) === Number(state.attributes.label_length_mm));
     }
     $("alignLabel").textContent = t.alignment;
     for (const button of this.shadowRoot.querySelectorAll(".aligns button")) {

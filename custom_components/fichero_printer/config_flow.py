@@ -23,6 +23,7 @@ from .const import (
     CONF_ADDRESS,
     CONF_CHANNEL,
     CONF_CHUNK_DELAY,
+    DEFAULT_CHUNK_DELAY,
     CONF_DENSITY,
     CONF_FEED,
     CONF_FONT_SIZE,
@@ -163,7 +164,7 @@ def _clean(user_input: dict[str, Any], model: str = MODEL_D11S) -> dict[str, Any
         data[CONF_MARGIN] = float(round(float(data[CONF_MARGIN])))
         data[CONF_FONT_SIZE] = int(round(float(data[CONF_FONT_SIZE])))
         data[CONF_FEED] = int(round(float(data.get(CONF_FEED, 20))))
-        data[CONF_CHUNK_DELAY] = int(round(float(data.get(CONF_CHUNK_DELAY, 20))))
+        data[CONF_CHUNK_DELAY] = int(round(float(data.get(CONF_CHUNK_DELAY, DEFAULT_CHUNK_DELAY))))
         data[CONF_CHANNEL] = data.get(CONF_CHANNEL) or "auto"
         data[CONF_WRITE_MODE] = data.get(CONF_WRITE_MODE) or "fast"
         data[CONF_A4_PROTOCOL] = data.get(CONF_A4_PROTOCOL) or "app"

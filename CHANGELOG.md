@@ -3,6 +3,15 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.5.9 – 2026-12-23
+
+### Fixed
+- A4 printer: faint dotted copies of rows from about 12 mm (95 rows) earlier
+  appeared in the second half of each band. The printer ran out of data and
+  printed what was still in its ring buffer. The transfer pause now defaults
+  to 0 ms, which keeps it supplied; a band also goes out in about 3 s
+  instead of 6.5 s.
+
 ## 0.5.8 – 2026-12-23
 
 ### Changed

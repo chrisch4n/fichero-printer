@@ -2,7 +2,7 @@
 
 DOMAIN = "fichero_printer"
 PLATFORMS = ["binary_sensor", "button", "number", "select", "sensor"]
-VERSION = "0.5.2"
+VERSION = "0.5.3"
 
 CONF_ADDRESS = "address"
 CONF_SWITCHBOT_ENTITY = "switchbot_entity"
@@ -19,6 +19,7 @@ CONF_CHUNK_DELAY = "chunk_delay_ms"
 CONF_A4_PROTOCOL = "a4_protocol"
 CONF_A4_WIDTH = "a4_width"
 CONF_WRITE_MODE = "write_mode"
+CONF_FEED = "feed_mm"
 
 MODEL_D11S = "d11s"
 MODEL_A4 = "a4"
@@ -48,6 +49,9 @@ DEFAULT_CHUNK_DELAY = 20
 # the web tool for the 6181 does.
 A4_PROTOCOLS = ("app", "web")
 WRITE_MODES = ("fast", "safe")
+# Paper fed after an A4 print: the tear bar sits 20 mm past the heater line.
+DEFAULT_FEED = 20
+MAX_FEED = 60
 # The A4 printer has five darkness levels, the D11s three.
 DENSITY_LEVELS = {MODEL_D11S: 3, MODEL_A4: 5}
 

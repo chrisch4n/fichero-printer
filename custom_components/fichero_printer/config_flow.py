@@ -22,6 +22,7 @@ from .const import (
     CONF_CHANNEL,
     CONF_CHUNK_DELAY,
     CONF_DENSITY,
+    CONF_FEED,
     CONF_FONT_SIZE,
     CONF_LABEL_LENGTH,
     CONF_MARGIN,
@@ -33,6 +34,7 @@ from .const import (
     DEFAULT_NAMES,
     DENSITY_LEVELS,
     DOMAIN,
+    MAX_FEED,
     MAX_FONT_SIZE,
     MAX_MARGIN,
     MAX_OFFSET_MM,
@@ -74,6 +76,9 @@ _MARGIN_SELECTOR = selector.NumberSelector(
     selector.NumberSelectorConfig(
         min=0, max=MAX_MARGIN, step=1, unit_of_measurement="mm", mode=selector.NumberSelectorMode.SLIDER
     )
+)
+_FEED_SELECTOR = selector.NumberSelector(
+    selector.NumberSelectorConfig(min=0, max=MAX_FEED, step=1, unit_of_measurement="mm", mode=selector.NumberSelectorMode.SLIDER)
 )
 _FONT_SIZE_SELECTOR = selector.NumberSelector(
     selector.NumberSelectorConfig(
@@ -122,6 +127,7 @@ def _settings_schema(current: dict[str, Any], model: str = MODEL_D11S) -> dict:
             vol.Required(CONF_DENSITY, default=str(density)): _DENSITY_SELECTORS[model],
             vol.Required(CONF_MARGIN, default=float(current[CONF_MARGIN])): _MARGIN_SELECTOR,
             vol.Required(CONF_FONT_SIZE, default=float(current[CONF_FONT_SIZE])): _FONT_SIZE_SELECTOR,
+            vol.Required(CONF_FEED, default=float(current[CONF_FEED])): _FEED_SELECTOR,
             vol.Required(CONF_CHANNEL, default=str(current[CONF_CHANNEL])): _CHANNEL_SELECTOR,
             vol.Required(CONF_CHUNK_DELAY, default=float(current[CONF_CHUNK_DELAY])): _CHUNK_DELAY_SELECTOR,
             vol.Required(CONF_WRITE_MODE, default=str(current[CONF_WRITE_MODE])): _WRITE_MODE_SELECTOR,
@@ -150,6 +156,7 @@ def _clean(user_input: dict[str, Any], model: str = MODEL_D11S) -> dict[str, Any
     if model == MODEL_A4:
         data[CONF_MARGIN] = float(round(float(data[CONF_MARGIN])))
         data[CONF_FONT_SIZE] = int(round(float(data[CONF_FONT_SIZE])))
+        data[CONF_FEED] = int(round(float(data.get(CONF_FEED, 20))))
         data[CONF_CHUNK_DELAY] = int(round(float(data.get(CONF_CHUNK_DELAY, 20))))
         data[CONF_CHANNEL] = data.get(CONF_CHANNEL) or "auto"
         data[CONF_WRITE_MODE] = data.get(CONF_WRITE_MODE) or "fast"

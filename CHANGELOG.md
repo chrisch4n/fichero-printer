@@ -3,6 +3,14 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.5.3 – 2026-12-22
+
+### Fixed
+- A4 printer: the end of a print stayed inside the printer. Every page is now
+  followed by a feed past the tear bar (setting, 20 mm by default). First
+  successful prints on a FICHERO_6181 with the Fichero app's job sequence and
+  1648-dot rows.
+
 ## 0.5.2 – 2026-12-22
 
 ### Added

@@ -25,6 +25,7 @@ from .const import (
     CONF_CHUNK_DELAY,
     CONF_WRITE_MODE,
     CONF_DENSITY,
+    CONF_FEED,
     CONF_FONT_SIZE,
     CONF_LABEL_LENGTH,
     CONF_MARGIN,
@@ -64,9 +65,6 @@ UART_PAIRS = (
 _STANDARD_SERVICES = {
     f"0000{short}-0000-1000-8000-00805f9b34fb" for short in ("1800", "1801", "180a", "180f")
 }
-# A4 printer: rows between the heater line and the tear bar (20 mm), fed after
-# each page so the end of the print can be torn off.
-A4_TEAR_ROWS = 160
 A4_CHUNK = 200
 _CHANNEL_PAIRS = {"2af1": UART_PAIRS[0], "ff02": UART_PAIRS[1], "issc": UART_PAIRS[2]}
 
@@ -744,7 +742,10 @@ class FicheroManager:
                                 _LOGGER.debug("No reply after the raster")
                         else:
                             await asyncio.sleep(0.5)
-                            await self._send(bytes([0x10, 0xFF, 0xF0, A4_TEAR_ROWS & 0xFF, A4_TEAR_ROWS >> 8]))
+                        # Feed the end of the print past the tear bar.
+                        feed = max(0, min(0xFFFF, int(settings[CONF_FEED]) * 8))
+                        if feed:
+                            await self._send(bytes([0x10, 0xFF, 0xF0, feed & 0xFF, feed >> 8]))
                             await asyncio.sleep(0.3)
                         reply = await self._send(bytes([0x10, 0xFF, 0xFE, 0x45]), True, 120)
                         _LOGGER.debug("Stop reply: %s", reply.hex(" "))

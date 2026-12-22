@@ -296,8 +296,12 @@ data:
 
 The card adapts: it shows the page preview with the paper length, font size
 buttons, a PDF chip and a list chip. Settings: print density (five levels),
-page margin and default font size, plus the Bluetooth channel and the pause
-between packets for printers that stay blank or skip rows.
+page margin, default font size and the feed after printing, plus the Bluetooth
+channel, the pause between packets, the packet mode, the job sequence and the
+row width for printers that stay blank or skip rows. Tested on a FICHERO_6181:
+Fichero app sequence, 1648-dot rows, FF02/FF01 channel. Thermal paper prints
+on its coated side only; a blank page with a normal feed usually means the
+roll is in the wrong way round.
 
 ### Install with HACS
 

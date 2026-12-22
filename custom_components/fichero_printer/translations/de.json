@@ -30,7 +30,8 @@
           "chunk_delay_ms": "Übertragungspause (ms)",
           "write_mode": "Paketmodus",
           "a4_protocol": "Befehlsfolge",
-          "a4_width": "Zeilenbreite (Punkte)"
+          "a4_width": "Zeilenbreite (Punkte)",
+          "feed_mm": "Vorschub nach dem Druck (mm)"
         },
         "data_description": {
           "switchbot_entity": "Ein Schalter, Button oder Tasten-Helfer, der die Einschalttaste des Druckers physisch drückt. Leer lassen, wenn du den Drucker von Hand einschaltest.",
@@ -45,7 +46,8 @@
           "chunk_delay_ms": "Pause nach jedem Bluetooth-Paket. Höher stellen, wenn Zeilen fehlen oder nichts gedruckt wird; niedriger für schnellere Drucke.",
           "write_mode": "Schnell sendet Pakete ohne zu warten; sicher wartet, bis der Drucker jedes bestätigt (langsamer, nichts geht verloren).",
           "a4_protocol": "Reihenfolge der Befehle vor der Seite. Die andere ausprobieren, wenn Seiten leer bleiben.",
-          "a4_width": "Breite einer gedruckten Zeile. 1648 ist der Wert des Herstellers, 1632 und 1680 die des Web-Tools."
+          "a4_width": "Breite einer gedruckten Zeile. 1648 ist der Wert des Herstellers, 1632 und 1680 die des Web-Tools.",
+          "feed_mm": "Papier, das nach jeder Seite nachgeschoben wird, damit sich das Ende abreißen lässt; 20 mm bringen die letzte Zeile über die Abrisskante."
         }
       }
     },
@@ -71,7 +73,8 @@
           "chunk_delay_ms": "Übertragungspause (ms)",
           "write_mode": "Paketmodus",
           "a4_protocol": "Befehlsfolge",
-          "a4_width": "Zeilenbreite (Punkte)"
+          "a4_width": "Zeilenbreite (Punkte)",
+          "feed_mm": "Vorschub nach dem Druck (mm)"
         },
         "data_description": {
           "switchbot_entity": "Ein Schalter, Button oder Tasten-Helfer, der die Einschalttaste des Druckers physisch drückt. Leer lassen, wenn du den Drucker von Hand einschaltest.",
@@ -86,7 +89,8 @@
           "chunk_delay_ms": "Pause nach jedem Bluetooth-Paket. Höher stellen, wenn Zeilen fehlen oder nichts gedruckt wird; niedriger für schnellere Drucke.",
           "write_mode": "Schnell sendet Pakete ohne zu warten; sicher wartet, bis der Drucker jedes bestätigt (langsamer, nichts geht verloren).",
           "a4_protocol": "Reihenfolge der Befehle vor der Seite. Die andere ausprobieren, wenn Seiten leer bleiben.",
-          "a4_width": "Breite einer gedruckten Zeile. 1648 ist der Wert des Herstellers, 1632 und 1680 die des Web-Tools."
+          "a4_width": "Breite einer gedruckten Zeile. 1648 ist der Wert des Herstellers, 1632 und 1680 die des Web-Tools.",
+          "feed_mm": "Papier, das nach jeder Seite nachgeschoben wird, damit sich das Ende abreißen lässt; 20 mm bringen die letzte Zeile über die Abrisskante."
         }
       }
     }

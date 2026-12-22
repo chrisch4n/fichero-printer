@@ -540,10 +540,11 @@ def test_a4_print_sends_roll_job_with_page_width(manager_module, session, monkey
     header = sent[5][:8]
     assert header[:4] == b"\x1d\x76\x30\x00" and header[4:6] == (206).to_bytes(2, "little")
     rows = int.from_bytes(header[6:8], "little")
-    raster = b"".join(sent[5:-1])[8:]
+    raster = b"".join(sent[5:-2])[8:]
     assert len(raster) == rows * 206
-    assert max(len(chunk) for chunk in sent[5:-1]) == 200
-    assert sent[-1] == b"\x10\xff\xfe\x45"
+    assert max(len(chunk) for chunk in sent[5:-2]) == 200
+    # 20 mm feed to the tear bar, then stop.
+    assert sent[-2:] == [b"\x10\xff\xf0\xa0\x00", b"\x10\xff\xfe\x45"]
     assert manager.status == "connected"
 
     # The web tool's sequence, narrower rows, confirmed packets.

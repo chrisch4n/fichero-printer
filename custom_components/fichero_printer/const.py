@@ -1,8 +1,8 @@
-"""Constants for the Fichero Label Printer integration."""
+"""Constants for the Fichero printer integration (D11s labels, A4 pages)."""
 
 DOMAIN = "fichero_printer"
 PLATFORMS = ["binary_sensor", "button", "number", "select", "sensor"]
-VERSION = "0.4.2"
+VERSION = "0.5.0"
 
 CONF_ADDRESS = "address"
 CONF_SWITCHBOT_ENTITY = "switchbot_entity"
@@ -11,6 +11,19 @@ CONF_LABEL_LENGTH = "label_length"
 CONF_DENSITY = "density"
 CONF_POWER_OFF_ON_DISCONNECT = "power_off_on_disconnect"
 CONF_OFFSET = "offset_mm"
+CONF_MODEL = "model"
+CONF_MARGIN = "margin_mm"
+CONF_FONT_SIZE = "font_size"
+
+MODEL_D11S = "d11s"
+MODEL_A4 = "a4"
+MODEL_AUTO = "auto"
+MODELS = (MODEL_D11S, MODEL_A4)
+MODEL_LABELS = {MODEL_D11S: "D11s", MODEL_A4: "A4 (6181)"}
+# Parts of the Bluetooth name that identify a model, e.g. FICHERO_5836 and
+# FICHERO_6181_BLE.
+MODEL_NAME_HINTS = {MODEL_D11S: ("5836", "d11s"), MODEL_A4: ("6181",)}
+DEFAULT_NAMES = {MODEL_D11S: "Fichero D11s", MODEL_A4: "Fichero A4"}
 
 DEFAULT_STARTUP_DELAY = 3.0
 DEFAULT_LABEL_LENGTH = 30
@@ -18,6 +31,13 @@ DEFAULT_DENSITY = 2
 DEFAULT_OFFSET = 0.0
 # Shifting by more than this would push content off a 30 mm label.
 MAX_OFFSET_MM = 5.0
+DEFAULT_MARGIN = 6.0
+MAX_MARGIN = 30.0
+DEFAULT_FONT_SIZE = 12
+MIN_FONT_SIZE = 6
+MAX_FONT_SIZE = 72
+# The A4 printer has five darkness levels, the D11s three.
+DENSITY_LEVELS = {MODEL_D11S: 3, MODEL_A4: 5}
 
 SERVICE_CONNECT = "connect"
 SERVICE_DISCONNECT = "disconnect"

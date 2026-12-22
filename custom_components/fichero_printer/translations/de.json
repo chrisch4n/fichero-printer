@@ -2,26 +2,40 @@
   "config": {
     "step": {
       "user": {
-        "title": "Fichero-Etikettendrucker einrichten",
+        "title": "Fichero-Drucker einrichten",
         "description": "An den Drucker wird noch nichts gesendet. Ohne SwitchBot schaltest du den Drucker von Hand ein: Home Assistant verbindet sich, sobald er sichtbar ist.",
         "data": {
-          "name": "Name",
-          "address": "Bluetooth-Adresse (optional)",
+          "address": "Drucker",
+          "model": "Modell",
+          "name": "Name"
+        },
+        "data_description": {
+          "address": "Wähle einen Drucker in der Nähe oder gib seine Bluetooth-Adresse ein. Leer findet ihn über den Namen und merkt sich den ersten gefundenen Drucker.",
+          "model": "Automatisch erkennt FICHERO_5836 (D11s) und FICHERO_6181 (A4) am Bluetooth-Namen.",
+          "name": "Leer ergibt Fichero D11s oder Fichero A4."
+        }
+      },
+      "settings": {
+        "title": "Einstellungen für {name}",
+        "data": {
           "switchbot_entity": "SwitchBot-Entität (optional)",
           "startup_delay": "Wartezeit nach dem Drücken (Sekunden)",
           "label_length": "Etikettenlänge (mm)",
           "density": "Druckdichte",
           "offset_mm": "Druck-Versatz (mm)",
-          "power_off_on_disconnect": "Beim Trennen SwitchBot drücken"
+          "power_off_on_disconnect": "Beim Trennen SwitchBot drücken",
+          "margin_mm": "Seitenrand (mm)",
+          "font_size": "Schriftgröße (pt)"
         },
         "data_description": {
-          "address": "Leer lassen, um den Drucker über seinen Namen zu finden (FICHERO… oder D11s_…).",
           "switchbot_entity": "Ein Schalter, Button oder Tasten-Helfer, der die Einschalttaste des Druckers physisch drückt. Leer lassen, wenn du den Drucker von Hand einschaltest.",
           "startup_delay": "So lange braucht der Drucker nach dem SwitchBot-Druck, bis Bluetooth bereit ist.",
           "label_length": "Länge eines Etiketts entlang der Rolle, z. B. 30 bei 30 × 14 mm.",
           "density": "Dunkler drucken braucht mehr Hitze.",
           "offset_mm": "Verschiebt alles entlang des Etiketts. Positive Werte nach rechts (in Leserichtung), negative nach links. Hilft, wenn dein Drucker nicht mittig druckt.",
-          "power_off_on_disconnect": "Schaltet den Drucker beim Trennen per SwitchBot aus. Nur mit SwitchBot."
+          "power_off_on_disconnect": "Schaltet den Drucker beim Trennen per SwitchBot aus. Nur mit SwitchBot.",
+          "margin_mm": "Freier Rand links, rechts, über und unter dem Inhalt einer A4-Seite.",
+          "font_size": "Größe des normalen Texts auf A4-Seiten, wenn ein Druck keine angibt."
         }
       }
     },
@@ -40,7 +54,9 @@
           "label_length": "Etikettenlänge (mm)",
           "density": "Druckdichte",
           "offset_mm": "Druck-Versatz (mm)",
-          "power_off_on_disconnect": "Beim Trennen SwitchBot drücken"
+          "power_off_on_disconnect": "Beim Trennen SwitchBot drücken",
+          "margin_mm": "Seitenrand (mm)",
+          "font_size": "Schriftgröße (pt)"
         },
         "data_description": {
           "switchbot_entity": "Ein Schalter, Button oder Tasten-Helfer, der die Einschalttaste des Druckers physisch drückt. Leer lassen, wenn du den Drucker von Hand einschaltest.",
@@ -48,7 +64,9 @@
           "label_length": "Länge eines Etiketts entlang der Rolle, z. B. 30 bei 30 × 14 mm.",
           "density": "Dunkler drucken braucht mehr Hitze.",
           "offset_mm": "Verschiebt alles entlang des Etiketts. Positive Werte nach rechts (in Leserichtung), negative nach links. Hilft, wenn dein Drucker nicht mittig druckt.",
-          "power_off_on_disconnect": "Schaltet den Drucker beim Trennen per SwitchBot aus. Nur mit SwitchBot."
+          "power_off_on_disconnect": "Schaltet den Drucker beim Trennen per SwitchBot aus. Nur mit SwitchBot.",
+          "margin_mm": "Freier Rand links, rechts, über und unter dem Inhalt einer A4-Seite.",
+          "font_size": "Größe des normalen Texts auf A4-Seiten, wenn ein Druck keine angibt."
         }
       }
     }
@@ -81,6 +99,22 @@
         "middle": "Mitte",
         "bottom": "Unten"
       }
+    },
+    "model": {
+      "options": {
+        "auto": "Automatisch",
+        "d11s": "Etikettendrucker D11s (FICHERO_5836)",
+        "a4": "A4-Drucker (FICHERO_6181)"
+      }
+    },
+    "density_a4": {
+      "options": {
+        "0": "1 – hell",
+        "1": "2",
+        "2": "3 – normal",
+        "3": "4",
+        "4": "5 – dunkel"
+      }
     }
   },
   "entity": {
@@ -103,6 +137,12 @@
       },
       "label_length": {
         "name": "Etikettenlänge"
+      },
+      "margin": {
+        "name": "Seitenrand"
+      },
+      "font_size": {
+        "name": "Schriftgröße"
       }
     },
     "select": {
@@ -112,6 +152,16 @@
           "light": "Hell",
           "medium": "Mittel",
           "dark": "Dunkel"
+        }
+      },
+      "density_a4": {
+        "name": "Druckdichte",
+        "state": {
+          "1": "1 – hell",
+          "2": "2",
+          "3": "3 – normal",
+          "4": "4",
+          "5": "5 – dunkel"
         }
       }
     },
@@ -151,8 +201,8 @@
       }
     },
     "print_label": {
-      "name": "Etikett drucken",
-      "description": "Passt Text, Icons, Emojis, QR-Codes, Barcodes und ein Bild auf ein Etikett ein und druckt es; verbindet sich bei Bedarf vorher.",
+      "name": "Drucken",
+      "description": "Druckt Text, Icons, Emojis, QR-Codes, Barcodes, ein Bild, eine Todo-Liste oder (A4-Drucker) ein PDF und verbindet sich bei Bedarf vorher. Der D11s passt alles auf ein Etikett ein, der A4-Drucker setzt es als Seite.",
       "fields": {
         "config_entry_id": {
           "name": "Drucker",
@@ -160,7 +210,7 @@
         },
         "text": {
           "name": "Text",
-          "description": "Etikettentext. Platzhalter: [mdi:fridge] oder [m3o:kitchen] für Icons, [qr:Text oder Link] für einen QR-Code, [barcode:12345] für einen Code-128-Barcode, [img] für die Position des Bildes. Emojis werden unterstützt."
+          "description": "Text. Platzhalter: [mdi:fridge] oder [m3o:kitchen] für Icons, [qr:Text oder Link] für einen QR-Code, [barcode:12345] für einen Code-128-Barcode, [img] für die Position des Bildes. Emojis werden unterstützt. Auf dem A4-Drucker außerdem # Überschriften, - Listen, - [ ] Checkboxen und --- Linien."
         },
         "copies": {
           "name": "Anzahl",
@@ -201,6 +251,30 @@
         "wifi_hidden": {
           "name": "Verstecktes Netz",
           "description": "Das WLAN sendet seinen Namen nicht."
+        },
+        "font_size": {
+          "name": "Schriftgröße",
+          "description": "Nur A4-Drucker. Größe des normalen Texts in Punkt; Überschriften wachsen mit. Ohne Angabe gilt die Schriftgröße des Druckers."
+        },
+        "pdf": {
+          "name": "PDF",
+          "description": "Nur A4-Drucker. Ein PDF als URL, /local/-Pfad (config/www) oder Datei in einem erlaubten Ordner."
+        },
+        "pdf_pages": {
+          "name": "PDF-Seiten",
+          "description": "Nur A4-Drucker. Zu druckende Seiten, z. B. 1-3, 5. Leer druckt alle (höchstens 20)."
+        },
+        "pdf_data": {
+          "name": "PDF-Daten",
+          "description": "Base64-PDF oder Data-URL, wie sie die Dashboard-Karte sendet."
+        },
+        "todo_entity": {
+          "name": "Todo-Liste",
+          "description": "Druckt die offenen Einträge der Liste als Checkliste unter den Text."
+        },
+        "todo_completed": {
+          "name": "Erledigte Einträge mitdrucken",
+          "description": "Druckt auch abgehakte Einträge, mit Häkchen."
         },
         "align": {
           "name": "Horizontale Ausrichtung",

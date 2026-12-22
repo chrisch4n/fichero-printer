@@ -1,9 +1,10 @@
-"""Persistent BLE session and label rendering for Fichero/D11s printers."""
+"""Persistent BLE session and printing for Fichero printers (D11s labels, A4 pages)."""
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from functools import partial
 import logging
 
 from bleak import BleakClient
@@ -19,13 +20,18 @@ from .bluez import prefer_le
 from .const import (
     CONF_ADDRESS,
     CONF_DENSITY,
+    CONF_FONT_SIZE,
     CONF_LABEL_LENGTH,
+    CONF_MARGIN,
     CONF_OFFSET,
     CONF_POWER_OFF_ON_DISCONNECT,
     CONF_STARTUP_DELAY,
+    MODEL_A4,
+    MODEL_D11S,
 )
+from .page import A4_BYTES_PER_ROW, frame_to_raster, render_document
 from .render import DOTS_PER_MM, render_text_raster
-from .settings import entry_settings, switchbot_entity
+from .settings import entry_settings, model_from_name, printer_model, switchbot_entity
 
 _LOGGER = logging.getLogger(__name__)
 WRITE_UUID = "00002af1-0000-1000-8000-00805f9b34fb"
@@ -43,6 +49,68 @@ UART_SERVICE_UUIDS = {
     "e7810a71-73ae-499d-8c15-faa9aef0c3f2",
     "49535343-fe7d-4ae5-8fa9-9fafd205e455",
 }
+# Write/notify pairs in order of preference. The D11s loses rows and the stop
+# acknowledgement on FF02, so 2AF1/2AF0 comes first.
+UART_PAIRS = (
+    (WRITE_UUID, NOTIFY_UUID),
+    ("0000ff02-0000-1000-8000-00805f9b34fb", "0000ff01-0000-1000-8000-00805f9b34fb"),
+    ("49535343-8841-43f4-a8d4-ecbe34729bb3", "49535343-1e4d-4bd9-ba61-23c647249616"),
+)
+_STANDARD_SERVICES = {
+    f"0000{short}-0000-1000-8000-00805f9b34fb" for short in ("1800", "1801", "180a", "180f")
+}
+# A4 printer: rows between the heater line and the tear bar (20 mm), fed after
+# each page so the end of the print can be torn off.
+A4_TEAR_ROWS = 160
+A4_CHUNK = 180
+A4_CHUNK_DELAY = 0.006
+
+
+class PrinterNoReply(HomeAssistantError):
+    """The printer did not answer a command in time."""
+
+
+def _service_list(services) -> list:
+    try:
+        return list(services)
+    except TypeError:  # not iterable (no services resolved)
+        return []
+
+
+def pick_uart(services):
+    """Return the (write, notify) characteristics to talk to the printer, or None."""
+    for write_uuid, notify_uuid in UART_PAIRS:
+        write = services.get_characteristic(write_uuid)
+        notify = services.get_characteristic(notify_uuid)
+        if write is not None and notify is not None:
+            return write, notify
+    # Unknown layout: the first non-standard service that can write and notify.
+    for service in _service_list(services):
+        if service.uuid.lower() in _STANDARD_SERVICES:
+            continue
+        chars = list(service.characteristics)
+        write = next((c for c in chars if "write-without-response" in c.properties), None) or next(
+            (c for c in chars if "write" in c.properties), None
+        )
+        notify = next((c for c in chars if {"notify", "indicate"} & set(c.properties)), None)
+        if write is not None and notify is not None:
+            return write, notify
+    return None
+
+
+def describe_gatt(services) -> str:
+    """Compact list of services and characteristics, for errors and debug logs."""
+    def short(uuid: str) -> str:
+        uuid = uuid.lower()
+        return uuid[4:8] if uuid.endswith("-0000-1000-8000-00805f9b34fb") else uuid
+
+    parts = []
+    for service in _service_list(services):
+        chars = ",".join(
+            f"{short(c.uuid)}({'/'.join(sorted(c.properties))})" for c in service.characteristics
+        )
+        parts.append(f"{short(service.uuid)}[{chars}]")
+    return " ".join(parts) or "no services"
 
 
 class FicheroManager:
@@ -72,10 +140,16 @@ class FicheroManager:
         self.paper_out: bool | None = None
         self.cover_open: bool | None = None
         self._last_state_read = 0.0
+        self._write_char = WRITE_UUID
+        self._notify_char = NOTIFY_UUID
 
     @property
     def settings(self) -> dict:
         return entry_settings(self.entry)
+
+    @property
+    def model(self) -> str:
+        return printer_model(self.settings)
 
     @property
     def connected(self) -> bool:
@@ -257,16 +331,24 @@ class FicheroManager:
                     max_attempts=3,
                     use_services_cache=attempt == 0,
                 )
-                for uuid in (WRITE_UUID, NOTIFY_UUID):
-                    if client.services.get_characteristic(uuid) is None:
-                        raise BleakCharacteristicNotFoundError(uuid)
-                await client.start_notify(NOTIFY_UUID, self._on_notify)
+                _LOGGER.debug("GATT of %s: %s", device.address, describe_gatt(client.services))
+                pair = pick_uart(client.services)
+                if pair is None:
+                    raise BleakCharacteristicNotFoundError(WRITE_UUID)
+                self._write_char, self._notify_char = pair
+                _LOGGER.debug(
+                    "Printer channel: write %s, notify %s, MTU %s",
+                    getattr(pair[0], "uuid", pair[0]), getattr(pair[1], "uuid", pair[1]),
+                    getattr(client, "mtu_size", "?"),
+                )
+                await client.start_notify(self._notify_char, self._on_notify)
                 if not client.is_connected:
                     raise HomeAssistantError("Printer disconnected during notification setup")
                 self.client = client
                 ready = True
                 self._set_status("connected")
                 _LOGGER.debug("Fichero printer connected: %s", device)
+                self._remember_address(device.address)
                 await self._read_printer_state()
                 return
             except (BleakError, KeyError) as err:
@@ -291,8 +373,10 @@ class FicheroManager:
                 }:
                     raise
                 if attempt or client is None:
+                    services = describe_gatt(client.services) if client is not None else "unknown"
                     raise HomeAssistantError(
-                        f"Printer GATT services unavailable for {target.address}: {err}"
+                        f"Printer GATT services unavailable for {target.address}: {err} "
+                        f"(services: {services})"
                     ) from err
                 _LOGGER.debug("Refreshing printer GATT cache for %s: %s", target.address, err)
                 await client.clear_cache()
@@ -303,6 +387,18 @@ class FicheroManager:
                         await client.disconnect()
                     except Exception:
                         _LOGGER.debug("Failed to release printer connection", exc_info=True)
+
+    def _remember_address(self, address: str) -> None:
+        """Pin an entry set up without an address to the printer it found.
+
+        Otherwise a second Fichero printer nearby could be picked up instead.
+        """
+        if self.entry.data.get(CONF_ADDRESS):
+            return
+        self.hass.config_entries.async_update_entry(
+            self.entry, data={**self.entry.data, CONF_ADDRESS: address}
+        )
+        _LOGGER.debug("Remembered printer address %s", address)
 
     async def _resolve_printer(self, timeout: float = 12):
         """Wait for HA discovery, including advertisements from BLE proxies."""
@@ -357,11 +453,20 @@ class FicheroManager:
             if address and device.address.lower() == address.lower():
                 return device
 
-            name = service_info.name or device.name or ""
+            if address:
+                continue
 
-            if not address and name.lower().startswith(
-                tuple(prefix.lower() for prefix in NAME_PREFIXES)
-            ):
+            name = service_info.name or device.name or ""
+            named = model_from_name(name)
+            if named is not None:
+                # Another Fichero model must never be taken for this one.
+                if named == self.model:
+                    return device
+                continue
+            if self.model != MODEL_D11S:
+                continue
+
+            if name.lower().startswith(tuple(prefix.lower() for prefix in NAME_PREFIXES)):
                 return device
 
             advertised_services = {
@@ -369,7 +474,7 @@ class FicheroManager:
                 for uuid in (service_info.service_uuids or [])
             }
 
-            if not address and advertised_services & UART_SERVICE_UUIDS:
+            if advertised_services & UART_SERVICE_UUIDS:
                 return device
 
         return None
@@ -422,19 +527,27 @@ class FicheroManager:
         if wait:
             self._buffer.clear()
             self._response.clear()
-        await self.client.write_gatt_char(WRITE_UUID, data, response=False)
+        await self.client.write_gatt_char(self._write_char, data, response=False)
         if wait:
             try:
                 await asyncio.wait_for(self._response.wait(), timeout)
                 await asyncio.sleep(0.05)
             except TimeoutError as err:
-                raise HomeAssistantError("Printer did not respond") from err
+                raise PrinterNoReply("Printer did not respond") from err
         return bytes(self._buffer)
 
-    async def _send_chunked(self, data: bytes) -> None:
-        for offset in range(0, len(data), 200):
-            await self._send(data[offset : offset + 200])
-            await asyncio.sleep(0.02)
+    async def _request(self, data: bytes, timeout: float = 1.5) -> bytes:
+        """Send a command whose answer is welcome but not required."""
+        try:
+            return await self._send(data, True, timeout)
+        except PrinterNoReply:
+            _LOGGER.debug("No reply to %s", data.hex(" "))
+            return b""
+
+    async def _send_chunked(self, data: bytes, chunk: int = 200, delay: float = 0.02) -> None:
+        for offset in range(0, len(data), chunk):
+            await self._send(data[offset : offset + chunk])
+            await asyncio.sleep(delay)
 
     async def async_print(
         self,
@@ -442,10 +555,20 @@ class FicheroManager:
         copies: int,
         multiline: bool = False,
         picture=None,
-        dither: bool = True,
-        align: str = "center",
-        valign: str = "middle",
+        dither: bool | None = None,
+        align: str | None = None,
+        valign: str | None = None,
+        font_size: float | None = None,
+        pages=None,
     ) -> None:
+        if self.model == MODEL_A4:
+            await self._async_print_a4(text, copies, picture, dither, align, font_size, pages)
+            return
+        if pages:
+            raise HomeAssistantError("PDF documents can only be printed on the A4 printer")
+        dither = True if dither is None else dither
+        align = align or "center"
+        valign = valign or "middle"
         text = text.strip()
         if not text and picture is None:
             raise HomeAssistantError("Label text cannot be empty")
@@ -491,6 +614,102 @@ class FicheroManager:
                 self._set_status("disconnected")
                 raise
 
+    async def _async_print_a4(self, text, copies, picture, dither, align, font_size, pages) -> None:
+        """Print a document on the A4 printer (roll paper), one frame at a time.
+
+        Sequence of the vendor app for roll paper: enable, wake-up bytes, paper
+        type, GS v 0 raster, then stop, which the printer acknowledges with AA
+        once the frame is printed.
+        """
+        text = text.strip()
+        if not text and picture is None and not pages:
+            raise HomeAssistantError("Nothing to print: give text, an image or a PDF")
+        if not 1 <= copies <= 100:
+            raise HomeAssistantError("Copies must be between 1 and 100")
+        settings = self.settings
+        try:
+            frames = await self.hass.async_add_executor_job(
+                partial(
+                    render_document,
+                    text,
+                    font_pt=float(font_size or settings[CONF_FONT_SIZE]),
+                    margin_mm=float(settings[CONF_MARGIN]),
+                    align=align or "left",
+                    picture=picture,
+                    dither=dither,
+                    pages=pages,
+                )
+            )
+            rasters = [
+                (frame.height, await self.hass.async_add_executor_job(frame_to_raster, frame))
+                for frame in frames
+            ]
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        self._hold = False
+        if not self.connected:
+            await self._wake_and_wait_for_connection()
+
+        async with self._operation_lock:
+            if not self.connected:
+                raise HomeAssistantError("Printer disconnected before printing")
+            try:
+                self._set_status("printing")
+                status = await self._send(bytes([0x10, 0xFF, 0x40]), True)
+                if not status or status[-1] & 0x56:
+                    raise HomeAssistantError("Printer is not ready (paper, cover, heat, or status error)")
+                await self._request(bytes([0x10, 0xFF, 0x10, 0, int(settings[CONF_DENSITY])]))
+                await asyncio.sleep(0.1)
+                mtu = getattr(self.client, "mtu_size", 0) or 0
+                chunk = A4_CHUNK if mtu <= 23 else max(20, min(A4_CHUNK, mtu - 3))
+                for _ in range(copies):
+                    for rows, raster in rasters:
+                        await self._request(bytes([0x10, 0xFF, 0xFE, 0x01]), 1.0)
+                        await self._send(b"\x00" * 12)
+                        await asyncio.sleep(0.05)
+                        # Paper type: 01 = roll.
+                        await self._request(bytes([0x10, 0xFF, 0x10, 0x03, 0x01]), 1.0)
+                        header = bytes([
+                            0x1D, 0x76, 0x30, 0,
+                            A4_BYTES_PER_ROW & 0xFF, A4_BYTES_PER_ROW >> 8, rows & 0xFF, rows >> 8,
+                        ])
+                        started = asyncio.get_running_loop().time()
+                        self._buffer.clear()
+                        self._response.clear()
+                        await self._send_chunked(header + raster, chunk, A4_CHUNK_DELAY)
+                        _LOGGER.debug(
+                            "Sent %d rows (%d bytes) in %.1f s",
+                            rows, len(raster), asyncio.get_running_loop().time() - started,
+                        )
+                        try:
+                            await asyncio.wait_for(self._response.wait(), 3)
+                        except TimeoutError:
+                            _LOGGER.debug("No reply after the raster")
+                        await self._send(bytes([0x10, 0xFF, 0xF0, A4_TEAR_ROWS & 0xFF, A4_TEAR_ROWS >> 8]))
+                        await asyncio.sleep(0.3)
+                        reply = await self._send(bytes([0x10, 0xFF, 0xFE, 0x45]), True, 120)
+                        self._check_stop_reply(reply)
+                self._set_status("connected")
+                await self._read_printer_state()
+            except Exception:
+                self._set_status("disconnected")
+                raise
+
+    @staticmethod
+    def _check_stop_reply(reply: bytes) -> None:
+        """AA (or OK) ends a job; FF xx reports why it failed."""
+        if not reply or reply[0] == 0xAA or reply.startswith(b"OK"):
+            return
+        if len(reply) >= 2 and reply[0] == 0xFF:
+            flags = reply[1]
+            problems = [
+                text for bit, text in (
+                    (0x01, "overheated"), (0x02, "cover open"), (0x04, "out of paper"), (0x08, "battery low"),
+                ) if flags & bit
+            ]
+            if problems:
+                raise HomeAssistantError("Printer stopped: " + ", ".join(problems))
+
     async def _read_printer_state(self) -> None:
         """Read battery level and the status flags; the caller holds the lock.
 
@@ -521,6 +740,8 @@ class FicheroManager:
         the gap (10 FF 03), which feeds a label or two. The printer should be
         switched off and on again afterwards.
         """
+        if self.model == MODEL_A4:
+            raise HomeAssistantError("The A4 printer uses continuous paper and has no label gap")
         self._hold = False
         if not self.connected:
             await self._wake_and_wait_for_connection()

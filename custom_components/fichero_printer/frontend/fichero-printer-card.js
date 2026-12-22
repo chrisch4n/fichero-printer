@@ -47,6 +47,20 @@ const STRINGS = {
     titleField: "Title",
     labelLengthsField: "Label lengths to choose from (mm)",
     labelLength: "Label",
+    titleA4: "A4 printer",
+    placeholderA4: "# Shopping list\n- [ ] Milk\n- [ ] Bread",
+    helpA4: "# Heading · - List · - [ ] Checkbox · --- Line · Icons [mdi:fridge], QR [qr:…], barcode [barcode:…] and emoji work too · Images span the page width",
+    copiesA4: "Copies",
+    fontSize: "Size",
+    pdf: "PDF",
+    pdfPages: "Pages, e.g. 1-3",
+    pdfTooBig: "This PDF is too big to upload from here (at most 2.8 MB). Put it in config/www and print it with the action and pdf: /local/…",
+    removePdf: "Remove PDF",
+    todo: "List",
+    todoCompleted: "Include done",
+    removeTodo: "Remove list",
+    noTodo: "No to-do lists found",
+    paper: (cm) => `about ${cm} cm of paper`,
     states: {
       disconnected: "Disconnected",
       powering_on: "Powering on",
@@ -104,6 +118,20 @@ const STRINGS = {
     titleField: "Titel",
     labelLengthsField: "Etikettenlängen zur Auswahl (mm)",
     labelLength: "Etikett",
+    titleA4: "A4-Drucker",
+    placeholderA4: "# Einkaufsliste\n- [ ] Milch\n- [ ] Brot",
+    helpA4: "# Überschrift · - Liste · - [ ] Checkbox · --- Linie · Icons [mdi:fridge], QR [qr:…], Barcode [barcode:…] und Emojis gehen auch · Bilder nehmen die Seitenbreite ein",
+    copiesA4: "Exemplare",
+    fontSize: "Größe",
+    pdf: "PDF",
+    pdfPages: "Seiten, z. B. 1-3",
+    pdfTooBig: "Das PDF ist zu groß für den Upload hier (höchstens 2,8 MB). Lege es nach config/www und drucke es mit der Aktion und pdf: /local/…",
+    removePdf: "PDF entfernen",
+    todo: "Liste",
+    todoCompleted: "Erledigte mitdrucken",
+    removeTodo: "Liste entfernen",
+    noTodo: "Keine Todo-Listen gefunden",
+    paper: (cm) => `etwa ${cm} cm Papier`,
     states: {
       disconnected: "Getrennt",
       powering_on: "Schaltet ein",
@@ -130,6 +158,12 @@ const ALIGN_BUTTONS = [
 // The printhead is 96 dots high; twice that keeps detail for scaling down.
 const IMAGE_MAX_HEIGHT = 192;
 const IMAGE_MAX_WIDTH = 1600;
+// The A4 printhead is 1648 dots wide; pages are sent as JPEG to stay small.
+const A4_IMAGE_MAX_WIDTH = 1648;
+const A4_IMAGE_MAX_HEIGHT = 3200;
+// Home Assistant's websocket takes messages up to 4 MB, base64 adds a third.
+const PDF_MAX_BYTES = 2.8 * 1024 * 1024;
+const A4_FONT_SIZES = [10, 12, 14, 18, 24];
 
 const INSERTS = [
   { key: "image", icon: "mdi:image-outline" },
@@ -138,6 +172,8 @@ const INSERTS = [
   { key: "wifi", icon: "mdi:wifi" },
   { key: "barcode", icon: "mdi:barcode", label: "Barcode", text: "[barcode:]", cursor: 9 },
   { key: "date", icon: "mdi:calendar-today" },
+  { key: "todo", icon: "mdi:format-list-checks" },
+  { key: "pdf", icon: "mdi:file-pdf-box", a4: true },
 ];
 
 // Renderer messages from the integration, translated for the preview line.
@@ -159,6 +195,20 @@ const ERRORS_DE = [
   [/^Barcodes support printable ASCII characters only$/, "Barcodes können nur einfache Zeichen (ASCII) enthalten"],
   [/^(qr|barcode) content cannot be empty$/, "Inhalt für $1 fehlt"],
   [/^Label text is limited to (\d+) characters$/, "Höchstens $1 Zeichen"],
+  [/^Label text is too long \(at most (\d+) characters\)$/, "Höchstens $1 Zeichen auf einem Etikett"],
+  [/^PDF documents can only be printed on the A4 printer$/, "PDFs druckt nur der A4-Drucker"],
+  [/^Nothing to print(: .*)?$/, "Nichts zu drucken"],
+  [/^The list (.+) has no entries to print$/, "Die Liste $1 hat keine Einträge"],
+  [/^The file is not a PDF$/, "Die Datei ist kein PDF"],
+  [/^The file is not a readable PDF: (.+)$/, "Das PDF ist nicht lesbar: $1"],
+  [/^Could not install (.+) for PDF printing: (.+)$/, "PDF-Unterstützung ($1) konnte nicht installiert werden: $2"],
+  [/^The PDF has no page (.+) \(it has (\d+)\)$/, "Das PDF hat keine Seite $1 (nur $2)"],
+  [/^At most (\d+) pages per print.*$/, "Höchstens $1 Seiten pro Druck – Seiten auswählen, z. B. 1-5"],
+  [/^The (PDF|image) is larger than (\d+) MB$/, "Die Datei ist größer als $2 MB"],
+  [/^The document is too long for one print$/, "Das Dokument ist zu lang für einen Druck"],
+  [/^The image is too tall to print$/, "Das Bild ist zu hoch zum Drucken"],
+  [/^Printer stopped: (.+)$/, "Drucker hat abgebrochen: $1"],
+  [/^Font size must be between (\d+) and (\d+) pt$/, "Schriftgröße zwischen $1 und $2 pt"],
 ];
 
 function translateError(message, lang) {
@@ -205,7 +255,11 @@ class FicheroPrinterCard extends HTMLElement {
     this._caret = null;
     this._dither = true;
     this._align = "center";
+    this._alignA4 = "left";
     this._valign = "middle";
+    this._fontSize = null; // A4: null = the printer's font size setting
+    this._pdf = null; // { data, name, pages }
+    this._todo = null; // { entity, completed }
     this._busy = false;
     this._hiddenFavorites = new Set();
     this._previewTimer = null;
@@ -243,7 +297,8 @@ class FicheroPrinterCard extends HTMLElement {
     const configured = this._config?.entity;
     this._entityId = configured || Object.keys(hass.states).find((id) => {
       const attributes = hass.states[id].attributes;
-      return id.startsWith("sensor.") && attributes.config_entry_id && attributes.label_length_mm !== undefined;
+      return id.startsWith("sensor.") && attributes.config_entry_id
+        && (attributes.model !== undefined || attributes.label_length_mm !== undefined);
     });
     if (!this._built) this._build();
     this._update();
@@ -253,6 +308,44 @@ class FicheroPrinterCard extends HTMLElement {
   getGridOptions() { return { columns: 12, min_columns: 6 }; }
 
   get _state() { return this._entityId && this._hass?.states[this._entityId]; }
+
+  get _isA4() { return this._state?.attributes.model === "a4"; }
+
+  _alignment(kind) {
+    if (kind === "valign") return this._valign;
+    return this._isA4 ? this._alignA4 : this._align;
+  }
+
+  _setAlignment(kind, value) {
+    const key = kind === "valign" ? "valign" : this._isA4 ? "alignA4" : "align";
+    this[`_${key}`] = value;
+    const storage = { valign: "fichero-printer-valign", alignA4: "fichero-printer-a4-align", align: "fichero-printer-align" };
+    try { localStorage.setItem(storage[key], value); } catch (err) { /* no storage */ }
+  }
+
+  _todoEntities() {
+    return Object.keys(this._hass?.states || {}).filter((id) => id.startsWith("todo.")).sort();
+  }
+
+  // Content options shared by the preview and the print request.
+  _contentData() {
+    const data = { align: this._alignment("align") };
+    if (this._isA4) {
+      if (this._fontSize) data.font_size = this._fontSize;
+      if (this._pdf) {
+        data.pdf_data = this._pdf.data;
+        if (this._pdf.pages.trim()) data.pdf_pages = this._pdf.pages.trim();
+      }
+    } else {
+      Object.assign(data, { multiline: this._multiline, valign: this._valign });
+    }
+    if (this._todo) Object.assign(data, { todo_entity: this._todo.entity, todo_completed: this._todo.completed });
+    return data;
+  }
+
+  _hasContent(text) {
+    return Boolean(text.trim() || this._image || (this._isA4 && this._pdf) || this._todo);
+  }
 
   _labelLengths() {
     const raw = this._config?.label_lengths ?? DEFAULT_LABEL_LENGTHS;
@@ -349,6 +442,13 @@ class FicheroPrinterCard extends HTMLElement {
           box-shadow: 0 1px 3px rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center;
           aspect-ratio: 30 / 14; overflow: hidden; }
         .label img { width: 100%; image-rendering: pixelated; display: block; }
+        .label.page { aspect-ratio: auto; max-height: 460px; overflow-y: auto; align-items: flex-start; border-radius: 4px; }
+        .label.page img { image-rendering: auto; }
+        .label.page .empty { padding: 40px 12px; }
+        .picture select, .picture .pages { min-width: 0; padding: 6px 8px; border: 1px solid var(--divider-color); border-radius: 8px;
+          background: var(--card-background-color); color: var(--primary-text-color); font: inherit; font-size: .85rem; }
+        .picture select { flex: 1; }
+        .picture .pages { width: 9em; }
         .label .empty { color: #8a8a8a; font-size: .85rem; padding: 0 12px; text-align: center; }
         .preview-msg { font-size: .8rem; color: var(--secondary-text-color); min-height: 1em; text-align: center; }
         .preview-msg.bad { color: var(--error-color, #db4437); }
@@ -448,6 +548,19 @@ class FicheroPrinterCard extends HTMLElement {
           </div>
         </div>
         <input type="file" id="file" accept="image/*" hidden>
+        <input type="file" id="pdfFile" accept="application/pdf,.pdf" hidden>
+        <div class="picture" id="pdfRow" hidden>
+          <ha-icon icon="mdi:file-pdf-box"></ha-icon>
+          <span class="name" id="pdfName"></span>
+          <input class="pages" id="pdfPages" type="text" autocomplete="off">
+          <button id="removePdf" class="ghost" aria-label="">×</button>
+        </div>
+        <div class="picture" id="todoRow" hidden>
+          <ha-icon icon="mdi:format-list-checks"></ha-icon>
+          <select id="todoEntity"></select>
+          <label class="toggle"><input id="todoCompleted" type="checkbox"> <span id="todoCompletedLabel"></span></label>
+          <button id="removeTodo" class="ghost" aria-label="">×</button>
+        </div>
         <div class="picture" id="picture" hidden>
           <img id="thumb" alt="">
           <span class="name" id="pictureName"></span>
@@ -455,6 +568,10 @@ class FicheroPrinterCard extends HTMLElement {
           <button id="removePicture" class="ghost" aria-label="">×</button>
         </div>
         <div class="help" id="help"></div>
+        <div class="row" id="fontRow" hidden>
+          <span class="caption" id="fontLabel"></span>
+          <span class="lengths" id="fonts"></span>
+        </div>
         <div class="row" id="lengthRow">
           <span class="caption" id="lengthLabel"></span>
           <span class="lengths" id="lengths"></span>
@@ -467,7 +584,7 @@ class FicheroPrinterCard extends HTMLElement {
         <div class="row">
           <div class="stepper"><button id="minus" aria-label="-">−</button><span id="copies">1</span><button id="plus" aria-label="+">+</button></div>
           <span class="caption" id="copiesLabel"></span>
-          <label class="toggle"><input id="multiline" type="checkbox"> <span id="multilineLabel"></span></label>
+          <label class="toggle" id="multilineWrap"><input id="multiline" type="checkbox"> <span id="multilineLabel"></span></label>
           <span class="spacer"></span>
           <button id="favorite" class="ghost"><ha-icon icon="mdi:star-outline"></ha-icon><span></span></button>
           <button id="print" class="primary"><ha-icon icon="mdi:printer"></ha-icon><span></span></button>
@@ -485,6 +602,8 @@ class FicheroPrinterCard extends HTMLElement {
     try {
       this._iconSet = localStorage.getItem("fichero-printer-icon-set") || "mdi";
       this._align = localStorage.getItem("fichero-printer-align") || "center";
+      this._alignA4 = localStorage.getItem("fichero-printer-a4-align") || "left";
+      this._fontSize = Number(localStorage.getItem("fichero-printer-a4-font")) || null;
       this._valign = localStorage.getItem("fichero-printer-valign") || "middle";
     } catch (err) { /* no storage */ }
     for (const [kind, value, icon] of ALIGN_BUTTONS) {
@@ -493,8 +612,7 @@ class FicheroPrinterCard extends HTMLElement {
       button.dataset.value = value;
       button.innerHTML = `<ha-icon icon="${icon}"></ha-icon>`;
       button.onclick = () => {
-        this[`_${kind}`] = value;
-        try { localStorage.setItem(`fichero-printer-${kind}`, value); } catch (err) { /* no storage */ }
+        this._setAlignment(kind, value);
         this._update();
         this._schedulePreview(0);
       };
@@ -524,6 +642,30 @@ class FicheroPrinterCard extends HTMLElement {
     $("dither").addEventListener("change", (event) => { this._dither = event.target.checked; this._schedulePreview(0); });
     $("removePicture").onclick = () => { this._image = null; $("file").value = ""; this._update(); this._schedulePreview(0); };
     $("favorite").onclick = () => this._call("save_favorite", { text: this._text });
+    $("pdfFile").addEventListener("change", (event) => this._loadPdf(event.target.files?.[0]));
+    $("pdfPages").addEventListener("input", (event) => {
+      if (this._pdf) { this._pdf.pages = event.target.value; this._schedulePreview(600); }
+    });
+    $("removePdf").onclick = () => { this._pdf = null; $("pdfFile").value = ""; this._update(); this._schedulePreview(0); };
+    $("todoEntity").addEventListener("change", (event) => {
+      if (this._todo) { this._todo.entity = event.target.value; this._schedulePreview(0); }
+    });
+    $("todoCompleted").addEventListener("change", (event) => {
+      if (this._todo) { this._todo.completed = event.target.checked; this._schedulePreview(0); }
+    });
+    $("removeTodo").onclick = () => { this._todo = null; this._update(); this._schedulePreview(0); };
+    for (const size of A4_FONT_SIZES) {
+      const button = document.createElement("button");
+      button.dataset.size = size;
+      button.textContent = `${size}`;
+      button.onclick = () => {
+        this._fontSize = size;
+        try { localStorage.setItem("fichero-printer-a4-font", String(size)); } catch (err) { /* no storage */ }
+        this._update();
+        this._schedulePreview(0);
+      };
+      $("fonts").appendChild(button);
+    }
 
     const chips = $("chips");
     for (const insert of INSERTS) {
@@ -544,13 +686,23 @@ class FicheroPrinterCard extends HTMLElement {
       const img = new Image();
       img.onerror = () => this._notify(this._t.imageError);
       img.onload = () => {
-        // Scale down in the browser so only a small PNG travels to Home Assistant.
-        const scale = Math.min(1, IMAGE_MAX_HEIGHT / img.naturalHeight, IMAGE_MAX_WIDTH / img.naturalWidth);
+        // Scale down in the browser so only a small file travels to Home Assistant.
+        const page = this._isA4;
+        const scale = page
+          ? Math.min(1, A4_IMAGE_MAX_HEIGHT / img.naturalHeight, A4_IMAGE_MAX_WIDTH / img.naturalWidth)
+          : Math.min(1, IMAGE_MAX_HEIGHT / img.naturalHeight, IMAGE_MAX_WIDTH / img.naturalWidth);
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
         canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-        this._image = { data: canvas.toDataURL("image/png"), name: file.name };
+        const context = canvas.getContext("2d");
+        if (page) {
+          // JPEG has no transparency: transparent areas stay paper white.
+          context.fillStyle = "#fff";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        context.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const data = page ? canvas.toDataURL("image/jpeg", 0.88) : canvas.toDataURL("image/png");
+        this._image = { data, name: file.name };
         this._update();
         this._schedulePreview(0);
       };
@@ -559,7 +711,39 @@ class FicheroPrinterCard extends HTMLElement {
     reader.readAsDataURL(file);
   }
 
+  _loadPdf(file) {
+    if (!file) return;
+    if (file.size > PDF_MAX_BYTES) {
+      this._notify(this._t.pdfTooBig);
+      this.shadowRoot.getElementById("pdfFile").value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => this._notify(this._t.imageError);
+    reader.onload = () => {
+      this._pdf = { data: reader.result, name: file.name, pages: "" };
+      this._update();
+      this._schedulePreview(0);
+    };
+    reader.readAsDataURL(file);
+  }
+
   _insert(insert) {
+    if (insert.key === "pdf") {
+      this.shadowRoot.getElementById("pdfFile").click();
+      return;
+    }
+    if (insert.key === "todo") {
+      const lists = this._todoEntities();
+      if (!lists.length) {
+        this._notify(this._t.noTodo);
+        return;
+      }
+      this._todo = this._todo ? null : { entity: lists[0], completed: false };
+      this._update();
+      this._schedulePreview(0);
+      return;
+    }
     if (insert.key === "image") {
       this.shadowRoot.getElementById("file").click();
       return;
@@ -655,20 +839,25 @@ class FicheroPrinterCard extends HTMLElement {
     });
   }
 
-  async _print(text, withPicture = false) {
-    const picture = withPicture ? this._image : null;
-    if (!text.trim() && !picture) return;
-    const data = {
-      text, copies: this._copies, multiline: this._multiline, align: this._align, valign: this._valign,
-    };
-    if (picture) Object.assign(data, { image_data: picture.data, dither: this._dither });
+  async _print(text, withContent = false) {
+    // Favorites print their text alone; the print button adds picture, PDF and list.
+    if (withContent ? !this._hasContent(text) : !text.trim()) return;
+    const data = { text, copies: this._copies, ...(withContent ? this._contentData() : {}) };
+    if (!withContent) {
+      data.align = this._alignment("align");
+      if (!this._isA4) Object.assign(data, { multiline: this._multiline, valign: this._valign });
+      else if (this._fontSize) data.font_size = this._fontSize;
+    }
+    if (withContent && this._image) Object.assign(data, { image_data: this._image.data, dither: this._dither });
     await this._call("print_label", data);
   }
 
   _currentPreviewKey() {
+    const attributes = this._state?.attributes || {};
     return JSON.stringify([
-      this._text, this._multiline, this._state?.attributes.label_length_mm,
-      this._image?.data.length, this._image?.name, this._image && this._dither, this._align, this._valign,
+      this._text, attributes.model, attributes.label_length_mm, attributes.font_size, attributes.margin_mm,
+      this._image?.data.length, this._image?.name, this._image && this._dither,
+      this._pdf?.name, this._pdf?.data.length, this._todo, this._contentData(),
     ]);
   }
 
@@ -686,8 +875,10 @@ class FicheroPrinterCard extends HTMLElement {
     this._previewKey = key;
     const t = this._t;
     const image = $("image"), empty = $("empty"), message = $("previewMsg");
-    $("label").style.aspectRatio = `${state.attributes.label_length_mm || 30} / 14`;
-    if (!this._text.trim() && !this._image) {
+    const page = state.attributes.model === "a4";
+    $("label").classList.toggle("page", page);
+    $("label").style.aspectRatio = page ? "" : `${state.attributes.label_length_mm || 30} / 14`;
+    if (!this._hasContent(this._text)) {
       image.hidden = true; empty.hidden = false; empty.textContent = t.previewEmpty;
       message.textContent = ""; message.classList.remove("bad");
       return;
@@ -698,15 +889,14 @@ class FicheroPrinterCard extends HTMLElement {
         type: "fichero_printer/preview",
         config_entry_id: state.attributes.config_entry_id,
         text: this._text,
-        multiline: this._multiline,
-        align: this._align,
-        valign: this._valign,
+        ...this._contentData(),
       };
       if (this._image) Object.assign(request, { image_data: this._image.data, dither: this._dither });
       const result = await this._hass.callWS(request);
       if (seq !== this._previewSeq) return;
       image.src = result.image; image.hidden = false; empty.hidden = true;
-      message.textContent = ""; message.classList.remove("bad");
+      message.textContent = result.length_mm ? t.paper(Math.round(result.length_mm / 10)) : "";
+      message.classList.remove("bad");
     } catch (error) {
       if (seq !== this._previewSeq) return;
       message.textContent = translateError(error?.message || String(error), language(this._hass));
@@ -728,7 +918,9 @@ class FicheroPrinterCard extends HTMLElement {
     missing.hidden = true; main.style.display = "contents";
     const connected = state.attributes.connected === true;
     const busyState = ["powering_on", "connecting", "printing", "calibrating"].includes(state.state);
-    $("title").textContent = this._config?.title || t.title;
+    const a4 = this._isA4;
+    $("title").textContent = this._config?.title || (a4 ? t.titleA4 : t.title);
+    this.shadowRoot.querySelector(".title ha-icon").setAttribute("icon", a4 ? "mdi:printer" : "mdi:printer-pos");
     $("state").textContent = t.states[state.state] || state.state;
     const dot = this.shadowRoot.querySelector(".dot");
     dot.classList.toggle("on", connected && !busyState);
@@ -753,10 +945,23 @@ class FicheroPrinterCard extends HTMLElement {
     error.textContent = translateError(state.attributes.last_error || "", language(this._hass));
 
     const area = $("text");
-    area.placeholder = t.placeholder;
-    $("help").textContent = t.help;
+    area.placeholder = a4 ? t.placeholderA4 : t.placeholder;
+    area.maxLength = a4 ? 20000 : 500;
+    area.rows = a4 ? 6 : 2;
+    $("help").textContent = a4 ? t.helpA4 : t.help;
     $("copies").textContent = this._copies;
-    $("copiesLabel").textContent = t.labels;
+    $("copiesLabel").textContent = a4 ? t.copiesA4 : t.labels;
+    $("multilineWrap").hidden = a4;
+    $("alignV").hidden = a4;
+    $("fontRow").hidden = !a4;
+    if (a4) {
+      $("fontLabel").textContent = t.fontSize;
+      const current = this._fontSize || Number(state.attributes.font_size) || 12;
+      for (const button of $("fonts").children) {
+        button.classList.toggle("on", Number(button.dataset.size) === current);
+        button.title = `${button.dataset.size} pt`;
+      }
+    }
     $("multiline").checked = this._multiline;
     $("multilineLabel").textContent = t.multiline;
     $("multilineLabel").parentElement.title = t.multilineHint;
@@ -765,9 +970,10 @@ class FicheroPrinterCard extends HTMLElement {
     for (const button of $("chips").children) {
       const insert = INSERTS.find((item) => item.key === button.dataset.key);
       button.querySelector("span").textContent = insert.label || t[insert.key];
+      button.hidden = Boolean(insert.a4) && !a4;
     }
     const lengths = this._labelLengths();
-    $("lengthRow").hidden = !lengths.length || !this._labelLengthEntity();
+    $("lengthRow").hidden = a4 || !lengths.length || !this._labelLengthEntity();
     $("lengthLabel").textContent = t.labelLength;
     if ($("lengths").dataset.key !== lengths.join(",")) {
       $("lengths").dataset.key = lengths.join(",");
@@ -784,7 +990,7 @@ class FicheroPrinterCard extends HTMLElement {
     }
     $("alignLabel").textContent = t.alignment;
     for (const button of this.shadowRoot.querySelectorAll(".aligns button")) {
-      button.classList.toggle("on", this[`_${button.dataset.kind}`] === button.dataset.value);
+      button.classList.toggle("on", this._alignment(button.dataset.kind) === button.dataset.value);
       button.title = t.aligns[button.dataset.value];
       button.setAttribute("aria-label", t.aligns[button.dataset.value]);
     }
@@ -827,6 +1033,30 @@ class FicheroPrinterCard extends HTMLElement {
       $("ditherWrap").title = t.ditherHint;
       $("removePicture").title = t.removeImage;
       $("removePicture").setAttribute("aria-label", t.removeImage);
+    }
+    $("pdfRow").hidden = !(a4 && this._pdf);
+    if (this._pdf) {
+      $("pdfName").textContent = this._pdf.name;
+      $("pdfPages").placeholder = t.pdfPages;
+      if ($("pdfPages").value !== this._pdf.pages) $("pdfPages").value = this._pdf.pages;
+      $("removePdf").title = t.removePdf;
+      $("removePdf").setAttribute("aria-label", t.removePdf);
+    }
+    $("todoRow").hidden = !this._todo;
+    if (this._todo) {
+      const lists = this._todoEntities();
+      const select = $("todoEntity");
+      const key = lists.join(",");
+      if (select.dataset.key !== key) {
+        select.dataset.key = key;
+        select.innerHTML = lists.map((id) => `<option value="${this._escape(id)}">${this._escape(
+          this._hass.states[id]?.attributes.friendly_name || id)}</option>`).join("");
+      }
+      select.value = this._todo.entity;
+      $("todoCompleted").checked = this._todo.completed;
+      $("todoCompletedLabel").textContent = t.todoCompleted;
+      $("removeTodo").title = t.removeTodo;
+      $("removeTodo").setAttribute("aria-label", t.removeTodo);
     }
     const disabled = this._busy;
     for (const id of ["connection", "print", "favorite"]) $(id).disabled = disabled;
@@ -871,8 +1101,8 @@ window.customCards = window.customCards || [];
 if (!window.customCards.some((card) => card.type === "fichero-printer-card")) {
   window.customCards.push({
     type: "fichero-printer-card",
-    name: "Fichero Label Printer",
-    description: "Print labels with icons, emoji, QR codes and barcodes, with a live preview.",
+    name: "Fichero Printer",
+    description: "Print labels (D11s) or A4 pages with icons, emoji, QR codes, barcodes, images, to-do lists and PDFs, with a live preview.",
     preview: true,
   });
 }

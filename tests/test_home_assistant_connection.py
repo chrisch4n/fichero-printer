@@ -449,3 +449,106 @@ def test_failed_state_read_keeps_previous_values(session):
     manager.client = SimpleNamespace(is_connected=True, write_gatt_char=write)
     asyncio.run(manager._read_printer_state())
     assert manager.battery == 50
+
+
+# --- A4 printer and model separation -------------------------------------------------
+
+def _advertisement(name, address):
+    device = SimpleNamespace(address=address, name=name)
+    return SimpleNamespace(device=device, name=name, service_uuids=["000018f0-0000-1000-8000-00805f9b34fb"])
+
+
+def test_label_printer_ignores_a4_printer_nearby(manager_module, session):
+    manager, _ = session
+    manager_module.bluetooth.async_ble_device_from_address = Mock(return_value=None)
+    manager_module.bluetooth.async_discovered_service_info = Mock(return_value=[
+        _advertisement("FICHERO_6181_BLE", "98:52:11:00:39:1A"),
+    ])
+    assert manager._visible_printer() is None
+    manager_module.bluetooth.async_discovered_service_info.return_value.append(
+        _advertisement("FICHERO_5836", "11:22:33:44:55:66")
+    )
+    assert manager._visible_printer().address == "11:22:33:44:55:66"
+
+
+def test_a4_printer_only_takes_a4_names(manager_module, session):
+    manager, _ = session
+    manager.entry.data = {"model": "a4"}
+    manager_module.bluetooth.async_ble_device_from_address = Mock(return_value=None)
+    manager_module.bluetooth.async_discovered_service_info = Mock(return_value=[
+        _advertisement("FICHERO_5836", "11:22:33:44:55:66"),
+        _advertisement("unnamed", "22:22:33:44:55:66"),
+        _advertisement("FICHERO_6181_BLE", "98:52:11:00:39:1A"),
+    ])
+    assert manager._visible_printer().address == "98:52:11:00:39:1A"
+
+
+def test_connection_remembers_the_printer_address(manager_module, session):
+    manager, target = session
+    manager.hass.config_entries.async_update_entry = Mock()
+    manager_module.establish_connection = AsyncMock(return_value=client())
+    asyncio.run(manager._connect_to_printer(target))
+    manager.hass.config_entries.async_update_entry.assert_called_once_with(
+        manager.entry, data={"address": "AA:BB:CC:DD:EE:FF"}
+    )
+
+
+def test_unknown_gatt_layout_falls_back_to_a_write_and_notify_pair(manager_module):
+    write = SimpleNamespace(uuid="0000ae01-0000-1000-8000-00805f9b34fb", properties=["write-without-response"])
+    notify = SimpleNamespace(uuid="0000ae02-0000-1000-8000-00805f9b34fb", properties=["notify"])
+    generic = SimpleNamespace(uuid="00001800-0000-1000-8000-00805f9b34fb", characteristics=[notify, write])
+    custom = SimpleNamespace(uuid="0000ae30-0000-1000-8000-00805f9b34fb", characteristics=[write, notify])
+
+    class Services(list):
+        def get_characteristic(self, _uuid):
+            return None
+
+    services = Services([generic, custom])
+    assert manager_module.pick_uart(services) == (write, notify)
+    assert "ae30[ae01(write-without-response),ae02(notify)]" in manager_module.describe_gatt(services)
+
+
+def test_a4_print_sends_roll_job_with_page_width(manager_module, session, monkeypatch):
+    manager, _ = session
+    manager.entry.data = {"model": "a4", "density": 3, "margin_mm": 6.0, "font_size": 12}
+    sent = []
+
+    async def write(_uuid, data, response=False):
+        data = bytes(data)
+        sent.append(data)
+        if data == b"\x10\xff\x40":
+            manager._on_notify(None, bytearray(b"\x00"))
+        elif data == b"\x10\xff\xfe\x45":
+            manager._on_notify(None, bytearray(b"\xaa"))
+        elif data.startswith(b"\x10\xff") and data not in (b"\x10\xff\xf0\xa0\x00",):
+            manager._on_notify(None, bytearray(b"OK"))
+
+    manager.client = SimpleNamespace(is_connected=True, write_gatt_char=write, mtu_size=247)
+    manager.hass.async_add_executor_job = AsyncMock(side_effect=lambda func, *args: func(*args))
+    manager._read_printer_state = AsyncMock()
+    real_wait_for = asyncio.wait_for
+
+    async def quick_wait_for(awaitable, timeout):
+        return await real_wait_for(awaitable, min(timeout, 0.05))
+
+    monkeypatch.setattr(manager_module.asyncio, "wait_for", quick_wait_for)
+    monkeypatch.setattr(manager_module.asyncio, "sleep", AsyncMock())
+    asyncio.run(manager.async_print("# Einkauf\n- [ ] Milch", 1))
+    assert sent[0] == b"\x10\xff\x40"
+    assert sent[1] == b"\x10\xff\x10\x00\x03"
+    assert sent[2:5] == [b"\x10\xff\xfe\x01", b"\x00" * 12, b"\x10\xff\x10\x03\x01"]
+    header = sent[5][:8]
+    assert header[:4] == b"\x1d\x76\x30\x00" and header[4:6] == (206).to_bytes(2, "little")
+    rows = int.from_bytes(header[6:8], "little")
+    raster = b"".join(sent[5:-2])[8:]
+    assert len(raster) == rows * 206
+    assert max(len(chunk) for chunk in sent[5:-2]) <= 180
+    assert sent[-2:] == [b"\x10\xff\xf0\xa0\x00", b"\x10\xff\xfe\x45"]
+    assert manager.status == "connected"
+
+
+def test_a4_printer_has_no_gap_to_calibrate(manager_module, session):
+    manager, _ = session
+    manager.entry.data = {"model": "a4"}
+    with pytest.raises(manager_module.HomeAssistantError, match="no label gap"):
+        asyncio.run(manager.async_calibrate_gap())

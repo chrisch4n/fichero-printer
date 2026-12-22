@@ -6,6 +6,14 @@ from typing import Any
 
 from .const import (
     CONF_DENSITY,
+    CONF_FONT_SIZE,
+    CONF_MARGIN,
+    CONF_MODEL,
+    DEFAULT_FONT_SIZE,
+    DEFAULT_MARGIN,
+    MODEL_D11S,
+    MODEL_NAME_HINTS,
+    MODELS,
     CONF_LABEL_LENGTH,
     CONF_OFFSET,
     CONF_POWER_OFF_ON_DISCONNECT,
@@ -24,6 +32,10 @@ DEFAULTS: dict[str, Any] = {
     CONF_DENSITY: DEFAULT_DENSITY,
     CONF_POWER_OFF_ON_DISCONNECT: False,
     CONF_OFFSET: DEFAULT_OFFSET,
+    # Entries made before the A4 printer was supported are all D11s.
+    CONF_MODEL: MODEL_D11S,
+    CONF_MARGIN: DEFAULT_MARGIN,
+    CONF_FONT_SIZE: DEFAULT_FONT_SIZE,
 }
 
 
@@ -41,3 +53,18 @@ def entry_settings(entry) -> dict[str, Any]:
 def switchbot_entity(settings: dict[str, Any]) -> str | None:
     """The configured power-button entity, or None when the printer is switched on by hand."""
     return (settings.get(CONF_SWITCHBOT_ENTITY) or "").strip() or None
+
+
+def printer_model(settings: dict[str, Any]) -> str:
+    """The configured printer model, ``d11s`` or ``a4``."""
+    model = settings.get(CONF_MODEL)
+    return model if model in MODELS else MODEL_D11S
+
+
+def model_from_name(name: str | None) -> str | None:
+    """Recognise the model from a Bluetooth name, or None."""
+    lowered = (name or "").lower()
+    for model, hints in MODEL_NAME_HINTS.items():
+        if any(hint in lowered for hint in hints):
+            return model
+    return None

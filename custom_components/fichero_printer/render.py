@@ -317,8 +317,10 @@ def _runs(line: str, icons: _Icons):
 class _Line:
     """One laid-out line: draw operations relative to a baseline at y=0."""
 
-    def __init__(self, line: str, icons: _Icons, size: int) -> None:
+    def __init__(self, line: str, icons: _Icons, size: int, bold: bool = False) -> None:
         font = _font(size)
+        # DejaVu Sans has no bold cut bundled: thicken the strokes instead.
+        self.stroke = max(1, round(size / 22)) if bold else 0
         cap = font.getbbox("H", anchor="ls")
         middle = (cap[1] + cap[3]) / 2
         self.ops: list[tuple] = []
@@ -331,13 +333,14 @@ class _Line:
                 run_font, string = _emoji_font(size), run[1]
             else:
                 run_font, string = font, run[1]
-            box = run_font.getbbox(string, anchor="ls")
+            stroke = self.stroke if run[0] == "text" else 0
+            box = run_font.getbbox(string, anchor="ls", stroke_width=stroke)
             # Symbols are centred on the capital letters, text sits on the baseline.
             dy = 0 if run[0] == "text" else round(middle - (box[1] + box[3]) / 2)
             if box[2] > box[0]:
                 boxes.append((x + box[0], box[1] + dy, x + box[2], box[3] + dy))
             self.ops.append((x, dy, run_font, string, run[0] == "text"))
-            x += run_font.getlength(string)
+            x += run_font.getlength(string) + 2 * stroke
         if boxes:
             self.box = (
                 min(b[0] for b in boxes), min(b[1] for b in boxes),
@@ -360,7 +363,10 @@ class _Line:
         for x, dy, font, string, is_text in self.ops:
             if is_text and not string.strip():
                 continue
-            draw.text((round(origin_x + x), round(baseline + dy)), string, font=font, fill=0, anchor="ls")
+            draw.text(
+                (round(origin_x + x), round(baseline + dy)), string, font=font, fill=0, anchor="ls",
+                stroke_width=self.stroke if is_text else 0, stroke_fill=0,
+            )
 
 
 def _wrap_line(line: str, icons: _Icons, size: int, max_width: int) -> list[str]:

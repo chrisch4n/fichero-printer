@@ -1,16 +1,30 @@
-"""Number entities for label settings that are tuned while printing."""
+"""Number entities for settings that are tuned while printing."""
 
 from __future__ import annotations
 
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.const import EntityCategory, UnitOfLength
 
-from .const import CONF_LABEL_LENGTH, CONF_OFFSET, MAX_OFFSET_MM
+from .const import (
+    CONF_FONT_SIZE,
+    CONF_LABEL_LENGTH,
+    CONF_MARGIN,
+    CONF_OFFSET,
+    MAX_FONT_SIZE,
+    MAX_MARGIN,
+    MAX_OFFSET_MM,
+    MIN_FONT_SIZE,
+    MODEL_A4,
+)
 from .entity import FicheroEntity
+from .settings import entry_settings, printer_model
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
-    async_add_entities([FicheroOffsetNumber(entry), FicheroLabelLengthNumber(entry)])
+    if printer_model(entry_settings(entry)) == MODEL_A4:
+        async_add_entities([FicheroMarginNumber(entry), FicheroFontSizeNumber(entry)])
+    else:
+        async_add_entities([FicheroOffsetNumber(entry), FicheroLabelLengthNumber(entry)])
 
 
 class FicheroOffsetNumber(FicheroEntity, NumberEntity):
@@ -57,3 +71,49 @@ class FicheroLabelLengthNumber(FicheroEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         self._store_setting(CONF_LABEL_LENGTH, int(round(value)))
+
+
+class FicheroMarginNumber(FicheroEntity, NumberEntity):
+    """Blank border around an A4 page."""
+
+    _attr_translation_key = "margin"
+    _attr_icon = "mdi:border-outside"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_native_min_value = 0
+    _attr_native_max_value = MAX_MARGIN
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = UnitOfLength.MILLIMETERS
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, entry) -> None:
+        super().__init__(entry, CONF_MARGIN)
+
+    @property
+    def native_value(self) -> float:
+        return float(self.settings[CONF_MARGIN])
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._store_setting(CONF_MARGIN, round(value))
+
+
+class FicheroFontSizeNumber(FicheroEntity, NumberEntity):
+    """Font size used when a print does not set one."""
+
+    _attr_translation_key = "font_size"
+    _attr_icon = "mdi:format-size"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_native_min_value = MIN_FONT_SIZE
+    _attr_native_max_value = MAX_FONT_SIZE
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "pt"
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, entry) -> None:
+        super().__init__(entry, CONF_FONT_SIZE)
+
+    @property
+    def native_value(self) -> int:
+        return int(self.settings[CONF_FONT_SIZE])
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._store_setting(CONF_FONT_SIZE, int(round(value)))

@@ -176,7 +176,7 @@ right; the text is fitted into the remaining space:
 ```yaml
 action: fichero_printer.print_label
 data:
-  config_entry_id: !input printer
+  config_entry_id: YOUR_CONFIG_ENTRY_ID
   text: "[qr:WIFI:S:Guest;T:WPA;P:secret;;] Guest Wi-Fi"
 ```
 
@@ -199,7 +199,7 @@ to add the code left of the text:
 ```yaml
 action: fichero_printer.print_label
 data:
-  config_entry_id: !input printer
+  config_entry_id: YOUR_CONFIG_ENTRY_ID
   text: Guest Wi-Fi
   wifi_ssid: Guest
   wifi_password: !secret guest_wifi_password
@@ -227,7 +227,7 @@ contains `[img]`:
 ```yaml
 action: fichero_printer.print_label
 data:
-  config_entry_id: !input printer
+  config_entry_id: YOUR_CONFIG_ENTRY_ID
   text: "Front door [img]"
   image_entity: camera.front_door
 ```
@@ -260,6 +260,43 @@ example after changing the roll), press **Calibrate label gap** on the device
 page or call `fichero_printer.calibrate_gap`. It switches the printer to gap
 labels and measures the gap again, feeding a label or two. Switch the printer
 off and on again afterwards.
+
+### Fichero A4 printer (FICHERO_6181)
+
+The same integration also drives the Fichero A4 thermal printer (Action
+3216789, Bluetooth name `FICHERO_6181_BLE`), which prints on a roll with a
+206 mm printhead. Add it as a second printer: choose it from the list of nearby
+printers or select the model **A4 printer**. Each printer keeps to its own
+model, so a D11s entry never connects to the A4 printer and the other way
+round; an entry set up without an address remembers the first printer it
+connects to.
+
+On the A4 printer `fichero_printer.print_label` lays the content out as a page
+instead of fitting it on a label:
+
+* text at a fixed size (`font_size` in points, default from the **Font size**
+  setting) with a small Markdown subset: `#`, `##`, `###` headings, `-` lists,
+  `1.` numbered lists, `- [ ]` / `- [x]` checkboxes, `---` lines and
+  `**bold line**`. Icons and emoji work inline; `[qr:…]`, `[barcode:…]` and
+  `[img]` become blocks of their own.
+* `image` / `image_entity` span the page width.
+* `pdf` (URL, `/local/…` or an allowed file) or `pdf_data`, with `pdf_pages`
+  such as `1-3, 5` (at most 20 pages per print). The PDF renderer
+  (`pypdfium2`) is installed the first time a PDF is printed.
+* `todo_entity` prints the open entries of a to-do list as a checklist;
+  `todo_completed: true` adds the ticked ones. This works on labels too.
+
+```yaml
+action: fichero_printer.print_label
+data:
+  config_entry_id: YOUR_CONFIG_ENTRY_ID
+  todo_entity: todo.shopping_list
+  text: "Weekend shopping"
+```
+
+The card adapts: it shows the page preview with the paper length, font size
+buttons, a PDF chip and a list chip. Settings: print density (five levels),
+page margin and default font size.
 
 ### Install with HACS
 

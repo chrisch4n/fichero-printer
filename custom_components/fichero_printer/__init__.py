@@ -1,8 +1,9 @@
-"""Home Assistant integration for the Fichero/D11s label printer."""
+"""Home Assistant integration for Fichero printers: the D11s label printer and the A4 printer."""
 
 from __future__ import annotations
 
 import base64
+from functools import partial
 from pathlib import Path
 
 import voluptuous as vol
@@ -18,8 +19,13 @@ from homeassistant.helpers import config_validation as cv
 
 from .const import (
     CARD_URL,
+    CONF_FONT_SIZE,
     CONF_LABEL_LENGTH,
+    CONF_MARGIN,
     DOMAIN,
+    MAX_FONT_SIZE,
+    MIN_FONT_SIZE,
+    MODEL_A4,
     PLATFORMS,
     SERVICE_CALIBRATE_GAP,
     SERVICE_CONNECT,
@@ -31,8 +37,10 @@ from .const import (
     WS_ICONS,
     WS_PREVIEW,
 )
+from .documents import async_pdf_pages, async_todo_text
 from .images import async_load_image
 from .manager import FicheroManager
+from .page import DOTS_PER_MM as PAGE_DOTS_PER_MM, MAX_DOCUMENT_CHARS, render_document, render_document_preview_png
 from .render import (
     ALIGNMENTS,
     DOTS_PER_MM,
@@ -44,12 +52,14 @@ from .render import (
     search_icons,
     wifi_token,
 )
-from .settings import entry_settings
+from .settings import entry_settings, printer_model
 
 SERVICE_ENTRY_SCHEMA = vol.Schema({vol.Required("config_entry_id"): cv.string})
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-# Card uploads are scaled down in the browser; this only guards the socket.
+# Card uploads are scaled down in the browser; this only guards the socket
+# (Home Assistant's websocket takes messages up to 4 MB).
 MAX_IMAGE_DATA = 4 * 1024 * 1024
+MAX_PDF_DATA = 4 * 1024 * 1024
 # Text may be empty when an image is given; the manager rejects a label
 # with neither.
 SERVICE_PRINT_SCHEMA = SERVICE_ENTRY_SCHEMA.extend(
@@ -60,9 +70,17 @@ SERVICE_PRINT_SCHEMA = SERVICE_ENTRY_SCHEMA.extend(
         vol.Exclusive("image", "image"): cv.string,
         vol.Exclusive("image_entity", "image"): cv.entity_domain(["camera", "image"]),
         vol.Exclusive("image_data", "image"): vol.All(cv.string, vol.Length(max=MAX_IMAGE_DATA)),
-        vol.Optional("dither", default=True): cv.boolean,
-        vol.Optional("align", default="center"): vol.In(ALIGNMENTS),
-        vol.Optional("valign", default="middle"): vol.In(VERTICAL_ALIGNMENTS),
+        vol.Exclusive("pdf", "pdf"): cv.string,
+        vol.Exclusive("pdf_data", "pdf"): vol.All(cv.string, vol.Length(max=MAX_PDF_DATA)),
+        vol.Optional("pdf_pages"): cv.string,
+        vol.Optional("todo_entity"): cv.entity_domain("todo"),
+        vol.Optional("todo_completed", default=False): cv.boolean,
+        vol.Optional("font_size"): vol.All(vol.Coerce(float), vol.Range(min=MIN_FONT_SIZE, max=MAX_FONT_SIZE)),
+        # Defaults depend on the printer: dithered pictures and threshold PDFs,
+        # centred labels and left-aligned pages.
+        vol.Optional("dither"): cv.boolean,
+        vol.Optional("align"): vol.In(ALIGNMENTS),
+        vol.Optional("valign"): vol.In(VERTICAL_ALIGNMENTS),
         vol.Optional("wifi_ssid"): cv.string,
         vol.Optional("wifi_password", default=""): cv.string,
         vol.Optional("wifi_security", default="WPA"): vol.In(WIFI_SECURITY),
@@ -104,13 +122,30 @@ async def async_setup(hass: HomeAssistant, _config: dict) -> bool:
 
     async def handle_print(call: ServiceCall) -> None:
         manager = manager_for(call)
+        model = manager.model
         picture = await async_load_image(
             hass,
             data=call.data.get("image_data"),
             source=call.data.get("image"),
             entity_id=call.data.get("image_entity"),
         )
+        pages = None
+        if call.data.get("pdf") or call.data.get("pdf_data"):
+            if model != MODEL_A4:
+                raise HomeAssistantError("PDF documents can only be printed on the A4 printer")
+            pages = await async_pdf_pages(
+                hass,
+                data=call.data.get("pdf_data"),
+                source=call.data.get("pdf"),
+                pages=call.data.get("pdf_pages"),
+                margin_mm=float(manager.settings[CONF_MARGIN]),
+            )
         text = call.data["text"]
+        multiline = call.data["multiline"]
+        if todo := call.data.get("todo_entity"):
+            listing = await async_todo_text(hass, todo, call.data["todo_completed"], model)
+            text = f"{text}\n\n{listing}" if text.strip() else listing
+            multiline = True
         if ssid := call.data.get("wifi_ssid"):
             # The Wi-Fi QR code goes left of the text.
             try:
@@ -126,11 +161,13 @@ async def async_setup(hass: HomeAssistant, _config: dict) -> bool:
         await manager.async_print(
             text,
             call.data["copies"],
-            call.data["multiline"],
+            multiline,
             picture=picture,
-            dither=call.data["dither"],
-            align=call.data["align"],
-            valign=call.data["valign"],
+            dither=call.data.get("dither"),
+            align=call.data.get("align"),
+            valign=call.data.get("valign"),
+            font_size=call.data.get("font_size"),
+            pages=pages,
         )
 
     async def handle_calibrate(call: ServiceCall) -> None:
@@ -174,12 +211,17 @@ async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     {
         vol.Required("type"): WS_PREVIEW,
         vol.Required("config_entry_id"): str,
-        vol.Required("text"): vol.All(str, vol.Length(max=MAX_TEXT_LENGTH)),
+        vol.Required("text"): vol.All(str, vol.Length(max=MAX_DOCUMENT_CHARS)),
         vol.Optional("multiline", default=False): bool,
         vol.Optional("image_data"): vol.All(str, vol.Length(max=MAX_IMAGE_DATA)),
-        vol.Optional("dither", default=True): bool,
-        vol.Optional("align", default="center"): vol.In(ALIGNMENTS),
-        vol.Optional("valign", default="middle"): vol.In(VERTICAL_ALIGNMENTS),
+        vol.Optional("pdf_data"): vol.All(str, vol.Length(max=MAX_PDF_DATA)),
+        vol.Optional("pdf_pages"): str,
+        vol.Optional("todo_entity"): str,
+        vol.Optional("todo_completed", default=False): bool,
+        vol.Optional("font_size"): vol.All(vol.Coerce(float), vol.Range(min=MIN_FONT_SIZE, max=MAX_FONT_SIZE)),
+        vol.Optional("dither"): bool,
+        vol.Optional("align"): vol.In(ALIGNMENTS),
+        vol.Optional("valign"): vol.In(VERTICAL_ALIGNMENTS),
     }
 )
 @websocket_api.async_response
@@ -189,29 +231,58 @@ async def ws_preview(hass: HomeAssistant, connection, msg: dict) -> None:
     if entry is None or entry.domain != DOMAIN:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Printer configuration not found")
         return
-    label_rows = int(entry_settings(entry)[CONF_LABEL_LENGTH]) * DOTS_PER_MM
+    settings = entry_settings(entry)
+    model = printer_model(settings)
+    text = msg["text"]
     try:
         picture = await async_load_image(hass, data=msg.get("image_data"))
-        png = await hass.async_add_executor_job(
-            render_preview_png,
-            msg["text"],
-            label_rows,
-            msg["multiline"],
-            2,
-            picture,
-            msg["dither"],
-            msg["align"],
-            msg["valign"],
-        )
+        if todo := msg.get("todo_entity"):
+            listing = await async_todo_text(hass, todo, msg["todo_completed"], model)
+            text = f"{text}\n\n{listing}" if text.strip() else listing
+        if model == MODEL_A4:
+            pages = await async_pdf_pages(
+                hass, data=msg.get("pdf_data"), pages=msg.get("pdf_pages"),
+                margin_mm=float(settings[CONF_MARGIN]),
+            )
+            frames = await hass.async_add_executor_job(
+                partial(
+                    render_document,
+                    text,
+                    font_pt=float(msg.get("font_size") or settings[CONF_FONT_SIZE]),
+                    margin_mm=float(settings[CONF_MARGIN]),
+                    align=msg.get("align") or "left",
+                    picture=picture,
+                    dither=msg.get("dither"),
+                    pages=pages,
+                )
+            )
+            png = await hass.async_add_executor_job(render_document_preview_png, frames)
+            result = {
+                "model": model,
+                "length_mm": round(sum(frame.height for frame in frames) / PAGE_DOTS_PER_MM),
+                "frames": len(frames),
+            }
+        else:
+            if len(text) > MAX_TEXT_LENGTH:
+                raise ValueError(f"Label text is too long (at most {MAX_TEXT_LENGTH} characters)")
+            label_rows = int(settings[CONF_LABEL_LENGTH]) * DOTS_PER_MM
+            png = await hass.async_add_executor_job(
+                render_preview_png,
+                text,
+                label_rows,
+                msg["multiline"] or bool(msg.get("todo_entity")),
+                2,
+                picture,
+                True if msg.get("dither") is None else msg["dither"],
+                msg.get("align") or "center",
+                msg.get("valign") or "middle",
+            )
+            result = {"model": model, "label_length_mm": label_rows // DOTS_PER_MM}
     except (ValueError, HomeAssistantError) as err:
         connection.send_error(msg["id"], "invalid_label", str(err))
         return
     connection.send_result(
-        msg["id"],
-        {
-            "image": "data:image/png;base64," + base64.b64encode(png).decode(),
-            "label_length_mm": label_rows // DOTS_PER_MM,
-        },
+        msg["id"], {"image": "data:image/png;base64," + base64.b64encode(png).decode(), **result}
     )
 
 

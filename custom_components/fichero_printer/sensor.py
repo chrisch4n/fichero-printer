@@ -5,9 +5,9 @@ from homeassistant.const import PERCENTAGE
 from homeassistant.const import CONF_NAME
 from homeassistant.helpers.device_registry import DeviceInfo
 
-from .const import CONF_LABEL_LENGTH, CONF_OFFSET, DOMAIN
+from .const import CONF_FONT_SIZE, CONF_LABEL_LENGTH, CONF_MARGIN, CONF_OFFSET, DOMAIN, MODEL_A4, MODEL_LABELS
 from .entity import FicheroEntity
-from .settings import entry_settings, switchbot_entity
+from .settings import entry_settings, printer_model, switchbot_entity
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
@@ -52,7 +52,7 @@ class FicheroStatusSensor(SensorEntity):
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.data[CONF_NAME],
             manufacturer="Fichero / AiYin",
-            model="D11s",
+            model=MODEL_LABELS[printer_model(entry_settings(entry))],
         )
 
     @property
@@ -66,12 +66,17 @@ class FicheroStatusSensor(SensorEntity):
     @property
     def extra_state_attributes(self):
         settings = entry_settings(self._entry)
+        model = printer_model(settings)
+        if model == MODEL_A4:
+            media = {"font_size": settings[CONF_FONT_SIZE], "margin_mm": settings[CONF_MARGIN]}
+        else:
+            media = {"label_length_mm": settings[CONF_LABEL_LENGTH], "offset_mm": settings[CONF_OFFSET]}
         return {
             "connected": self._manager.connected,
             "favorites": self._manager.favorites,
             "config_entry_id": self._entry.entry_id,
-            "label_length_mm": settings[CONF_LABEL_LENGTH],
-            "offset_mm": settings[CONF_OFFSET],
+            "model": model,
+            **media,
             "switchbot": switchbot_entity(settings),
             "battery": self._manager.battery,
             "charging": self._manager.charging,

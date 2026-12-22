@@ -8,8 +8,8 @@ from homeassistant.const import CONF_NAME
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 
-from .const import DOMAIN
-from .settings import entry_settings
+from .const import DOMAIN, MODEL_LABELS
+from .settings import entry_settings, printer_model
 
 
 class FicheroEntity(Entity):
@@ -25,7 +25,7 @@ class FicheroEntity(Entity):
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.data[CONF_NAME],
             manufacturer="Fichero / AiYin",
-            model="D11s",
+            model=MODEL_LABELS[printer_model(entry_settings(entry))],
         )
 
     @property

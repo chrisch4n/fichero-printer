@@ -3,6 +3,30 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.5.0 – 2026-12-22
+
+### Added
+- Support for the Fichero A4 printer (FICHERO_6181, Action 3216789) on roll
+  paper: pages with headings, lists, checkboxes, lines, icons, emoji, QR codes,
+  barcodes and full-width images, at a chosen font size.
+- PDF printing on the A4 printer (`pdf`, `pdf_data`, `pdf_pages`); the PDF
+  renderer is installed on first use.
+- To-do lists as print content (`todo_entity`, `todo_completed`) on both
+  printers.
+- A4 settings and entities: print density (five levels), page margin and
+  default font size.
+- The card shows A4 pages with the paper length, font size buttons and chips
+  for PDFs and to-do lists.
+
+### Changed
+- A printer is matched by its model: a D11s entry no longer connects to
+  another Fichero printer nearby, and an entry without an address remembers
+  the printer it first connects to.
+- The printer's write and notify channel is found from its services, with a
+  fallback for unknown layouts; connection errors list the services found.
+- The print action is called "Print" and its alignment and dithering defaults
+  depend on the printer.
+
 ## 0.4.2 – 2026-12-16
 
 ### Added

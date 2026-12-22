@@ -1,4 +1,4 @@
-"""Load a picture for a label from the card, a URL, a file or an entity."""
+"""Load pictures and documents from the card, a URL, a file or an entity."""
 
 from __future__ import annotations
 
@@ -62,7 +62,24 @@ async def async_load_image(
         return await hass.async_add_executor_job(decode_image, snapshot.content)
     if not source:
         return None
+    raw = await async_load_bytes(hass, source, MAX_IMAGE_BYTES, "image")
+    return await hass.async_add_executor_job(decode_image, raw)
+
+
+def decode_base64(data: str, what: str = "file") -> bytes:
+    """Decode a data URL or plain base64."""
+    if data.startswith("data:"):
+        data = data.split(",", 1)[-1]
+    try:
+        return base64.b64decode(data, validate=False)
+    except (binascii.Error, ValueError) as err:
+        raise HomeAssistantError(f"The {what} data is not valid base64") from err
+
+
+async def async_load_bytes(hass: HomeAssistant, source: str, max_bytes: int, what: str = "file") -> bytes:
+    """Read a URL, a /local/ path or a file in an allowed folder."""
     source = source.strip()
+    limit = f"The {what} is larger than {max_bytes // (1024 * 1024)} MB"
     if source.startswith(("http://", "https://")):
         from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -75,15 +92,14 @@ async def async_load_image(
                 # read(n) returns what has arrived so far; collect until the end.
                 async for chunk in response.content.iter_chunked(64 * 1024):
                     size += len(chunk)
-                    if size > MAX_IMAGE_BYTES:
-                        raise HomeAssistantError("The image is larger than 10 MB")
+                    if size > max_bytes:
+                        raise HomeAssistantError(limit)
                     chunks.append(chunk)
         except HomeAssistantError:
             raise
         except Exception as err:
-            raise HomeAssistantError(f"Could not download the image: {err}") from err
-        raw = b"".join(chunks)
-        return await hass.async_add_executor_job(decode_image, raw)
+            raise HomeAssistantError(f"Could not download the {what}: {err}") from err
+        return b"".join(chunks)
     if source.startswith("/local/"):
         # Same mapping as Home Assistant's web server: /local/ is config/www.
         path = Path(hass.config.path("www", source.removeprefix("/local/")))
@@ -95,7 +111,9 @@ async def async_load_image(
             "listed under allowlist_external_dirs"
         )
     try:
-        raw = await hass.async_add_executor_job(path.read_bytes)
+        size = await hass.async_add_executor_job(lambda: path.stat().st_size)
+        if size > max_bytes:
+            raise HomeAssistantError(limit)
+        return await hass.async_add_executor_job(path.read_bytes)
     except OSError as err:
-        raise HomeAssistantError(f"Could not read the image: {err}") from err
-    return await hass.async_add_executor_job(decode_image, raw)
+        raise HomeAssistantError(f"Could not read the {what}: {err}") from err

@@ -5,10 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from .const import (
+    CONF_CHANNEL,
+    CONF_CHUNK_DELAY,
     CONF_DENSITY,
     CONF_FONT_SIZE,
     CONF_MARGIN,
     CONF_MODEL,
+    DEFAULT_CHUNK_DELAY,
     DEFAULT_FONT_SIZE,
     DEFAULT_MARGIN,
     MODEL_D11S,
@@ -36,6 +39,8 @@ DEFAULTS: dict[str, Any] = {
     CONF_MODEL: MODEL_D11S,
     CONF_MARGIN: DEFAULT_MARGIN,
     CONF_FONT_SIZE: DEFAULT_FONT_SIZE,
+    CONF_CHANNEL: "auto",
+    CONF_CHUNK_DELAY: DEFAULT_CHUNK_DELAY,
 }
 
 

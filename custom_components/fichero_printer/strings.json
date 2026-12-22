@@ -25,7 +25,9 @@
           "offset_mm": "Print offset (mm)",
           "power_off_on_disconnect": "Press SwitchBot when disconnecting",
           "margin_mm": "Page margin (mm)",
-          "font_size": "Font size (pt)"
+          "font_size": "Font size (pt)",
+          "channel": "Bluetooth channel",
+          "chunk_delay_ms": "Transfer pause (ms)"
         },
         "data_description": {
           "switchbot_entity": "A switch, button or input button that physically presses the printer's power button. Leave empty if you switch the printer on by hand.",
@@ -35,7 +37,9 @@
           "offset_mm": "Moves everything along the label. Positive values move it to the right (in reading direction), negative to the left. Use it if your printer prints off-centre.",
           "power_off_on_disconnect": "Switch the printer off with the SwitchBot when you disconnect. Only used with a SwitchBot.",
           "margin_mm": "Blank border left, right, above and below the content of an A4 page.",
-          "font_size": "Size of normal text on A4 pages when a print does not set one."
+          "font_size": "Size of normal text on A4 pages when a print does not set one.",
+          "channel": "Which write/notify pair to use. Automatic tries 2AF1/2AF0, then FF02/FF01, then the ISSC UART. Change it only if prints stay blank.",
+          "chunk_delay_ms": "Pause after each Bluetooth packet. Raise it if prints skip rows or stay blank; lower it for faster prints."
         }
       }
     },
@@ -56,7 +60,9 @@
           "offset_mm": "Print offset (mm)",
           "power_off_on_disconnect": "Press SwitchBot when disconnecting",
           "margin_mm": "Page margin (mm)",
-          "font_size": "Font size (pt)"
+          "font_size": "Font size (pt)",
+          "channel": "Bluetooth channel",
+          "chunk_delay_ms": "Transfer pause (ms)"
         },
         "data_description": {
           "switchbot_entity": "A switch, button or input button that physically presses the printer's power button. Leave empty if you switch the printer on by hand.",
@@ -66,7 +72,9 @@
           "offset_mm": "Moves everything along the label. Positive values move it to the right (in reading direction), negative to the left. Use it if your printer prints off-centre.",
           "power_off_on_disconnect": "Switch the printer off with the SwitchBot when you disconnect. Only used with a SwitchBot.",
           "margin_mm": "Blank border left, right, above and below the content of an A4 page.",
-          "font_size": "Size of normal text on A4 pages when a print does not set one."
+          "font_size": "Size of normal text on A4 pages when a print does not set one.",
+          "channel": "Which write/notify pair to use. Automatic tries 2AF1/2AF0, then FF02/FF01, then the ISSC UART. Change it only if prints stay blank.",
+          "chunk_delay_ms": "Pause after each Bluetooth packet. Raise it if prints skip rows or stay blank; lower it for faster prints."
         }
       }
     }
@@ -114,6 +122,14 @@
         "2": "3 – normal",
         "3": "4",
         "4": "5 – dark"
+      }
+    },
+    "channel": {
+      "options": {
+        "auto": "Automatic",
+        "2af1": "2AF1/2AF0 (service 18F0)",
+        "ff02": "FF02/FF01 (service FF00)",
+        "issc": "ISSC transparent UART (49535343)"
       }
     }
   },

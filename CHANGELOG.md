@@ -3,6 +3,18 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.5.1 – 2026-12-22
+
+### Fixed
+- A4 printer: the first test page transferred but stayed blank. Jobs now follow
+  the web tool for this printer (continuous paper mode, 1632-dot rows), send
+  packets no larger than the Bluetooth link takes, pause 20 ms between them and
+  stop with an error when the printer reports discarded data.
+
+### Added
+- A4 settings for the Bluetooth channel and the pause between packets, to try
+  without restarting Home Assistant; printer replies are logged at debug level.
+
 ## 0.5.0 – 2026-12-22
 
 ### Added

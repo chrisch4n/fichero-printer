@@ -19,6 +19,8 @@ from homeassistant.helpers.storage import Store
 from .bluez import prefer_le
 from .const import (
     CONF_ADDRESS,
+    CONF_CHANNEL,
+    CONF_CHUNK_DELAY,
     CONF_DENSITY,
     CONF_FONT_SIZE,
     CONF_LABEL_LENGTH,
@@ -62,8 +64,8 @@ _STANDARD_SERVICES = {
 # A4 printer: rows between the heater line and the tear bar (20 mm), fed after
 # each page so the end of the print can be torn off.
 A4_TEAR_ROWS = 160
-A4_CHUNK = 180
-A4_CHUNK_DELAY = 0.006
+A4_CHUNK = 200
+_CHANNEL_PAIRS = {"2af1": UART_PAIRS[0], "ff02": UART_PAIRS[1], "issc": UART_PAIRS[2]}
 
 
 class PrinterNoReply(HomeAssistantError):
@@ -77,9 +79,12 @@ def _service_list(services) -> list:
         return []
 
 
-def pick_uart(services):
+def pick_uart(services, preferred: str | None = None):
     """Return the (write, notify) characteristics to talk to the printer, or None."""
-    for write_uuid, notify_uuid in UART_PAIRS:
+    pairs = list(UART_PAIRS)
+    if preferred in _CHANNEL_PAIRS:
+        pairs.insert(0, _CHANNEL_PAIRS[preferred])
+    for write_uuid, notify_uuid in pairs:
         write = services.get_characteristic(write_uuid)
         notify = services.get_characteristic(notify_uuid)
         if write is not None and notify is not None:
@@ -142,6 +147,8 @@ class FicheroManager:
         self._last_state_read = 0.0
         self._write_char = WRITE_UUID
         self._notify_char = NOTIFY_UUID
+        self._log_notifications = False
+        self._overrun = False
 
     @property
     def settings(self) -> dict:
@@ -332,7 +339,7 @@ class FicheroManager:
                     use_services_cache=attempt == 0,
                 )
                 _LOGGER.debug("GATT of %s: %s", device.address, describe_gatt(client.services))
-                pair = pick_uart(client.services)
+                pair = pick_uart(client.services, self.settings.get(CONF_CHANNEL))
                 if pair is None:
                     raise BleakCharacteristicNotFoundError(WRITE_UUID)
                 self._write_char, self._notify_char = pair
@@ -498,6 +505,11 @@ class FicheroManager:
         self._set_status("disconnected")
 
     def _on_notify(self, _char, data: bytearray) -> None:
+        if self._log_notifications:
+            _LOGGER.debug("Printer says: %s", bytes(data[:24]).hex(" "))
+        # AiYin printers report a raster they had to discard as FF 10 xx xx xx xx.
+        if len(data) == 6 and data[:2] == b"\xff\x10":
+            self._overrun = True
         self._buffer.extend(data)
         self._response.set()
 
@@ -614,12 +626,19 @@ class FicheroManager:
                 self._set_status("disconnected")
                 raise
 
+    def _write_size(self) -> int:
+        """Largest write without response the link takes (MTU - 3), at most A4_CHUNK."""
+        size = getattr(self._write_char, "max_write_without_response_size", None)
+        if not isinstance(size, int):
+            return A4_CHUNK
+        return max(20, min(A4_CHUNK, size))
+
     async def _async_print_a4(self, text, copies, picture, dither, align, font_size, pages) -> None:
         """Print a document on the A4 printer (roll paper), one frame at a time.
 
-        Sequence of the vendor app for roll paper: enable, wake-up bytes, paper
-        type, GS v 0 raster, then stop, which the printer acknowledges with AA
-        once the frame is printed.
+        Sequence of the web tool for this printer: density, continuous paper,
+        wake-up bytes, enable, GS v 0 raster in paced chunks, feed to the tear
+        bar, then stop, which the printer acknowledges with AA once printed.
         """
         text = text.strip()
         if not text and picture is None and not pages:
@@ -653,47 +672,56 @@ class FicheroManager:
         async with self._operation_lock:
             if not self.connected:
                 raise HomeAssistantError("Printer disconnected before printing")
+            self._log_notifications = True
             try:
                 self._set_status("printing")
                 status = await self._send(bytes([0x10, 0xFF, 0x40]), True)
                 if not status or status[-1] & 0x56:
                     raise HomeAssistantError("Printer is not ready (paper, cover, heat, or status error)")
-                await self._request(bytes([0x10, 0xFF, 0x10, 0, int(settings[CONF_DENSITY])]))
-                await asyncio.sleep(0.1)
-                mtu = getattr(self.client, "mtu_size", 0) or 0
-                chunk = A4_CHUNK if mtu <= 23 else max(20, min(A4_CHUNK, mtu - 3))
+                # The MTU may be learnt a moment after connecting.
+                for _ in range(10):
+                    if self._write_size() > 20:
+                        break
+                    await asyncio.sleep(0.3)
+                chunk = self._write_size()
+                delay = max(0, int(settings[CONF_CHUNK_DELAY])) / 1000
+                _LOGGER.debug("A4 job: %d frame(s), chunks of %d bytes every %.0f ms", len(rasters), chunk, delay * 1000)
                 for _ in range(copies):
                     for rows, raster in rasters:
-                        await self._request(bytes([0x10, 0xFF, 0xFE, 0x01]), 1.0)
+                        self._overrun = False
+                        await self._request(bytes([0x10, 0xFF, 0x10, 0, int(settings[CONF_DENSITY])]), 1.0)
+                        # Paper mode 02 = continuous roll.
+                        await self._request(bytes([0x10, 0xFF, 0x84, 0x02]), 1.0)
                         await self._send(b"\x00" * 12)
                         await asyncio.sleep(0.05)
-                        # Paper type: 01 = roll.
-                        await self._request(bytes([0x10, 0xFF, 0x10, 0x03, 0x01]), 1.0)
+                        await self._request(bytes([0x10, 0xFF, 0xFE, 0x01]), 1.0)
                         header = bytes([
                             0x1D, 0x76, 0x30, 0,
                             A4_BYTES_PER_ROW & 0xFF, A4_BYTES_PER_ROW >> 8, rows & 0xFF, rows >> 8,
                         ])
                         started = asyncio.get_running_loop().time()
-                        self._buffer.clear()
-                        self._response.clear()
-                        await self._send_chunked(header + raster, chunk, A4_CHUNK_DELAY)
+                        await self._send_chunked(header + raster, chunk, delay)
                         _LOGGER.debug(
                             "Sent %d rows (%d bytes) in %.1f s",
                             rows, len(raster), asyncio.get_running_loop().time() - started,
                         )
-                        try:
-                            await asyncio.wait_for(self._response.wait(), 3)
-                        except TimeoutError:
-                            _LOGGER.debug("No reply after the raster")
+                        if self._overrun:
+                            raise HomeAssistantError(
+                                "The printer discarded data: Bluetooth was too fast, raise the transfer pause"
+                            )
+                        await asyncio.sleep(0.5)
                         await self._send(bytes([0x10, 0xFF, 0xF0, A4_TEAR_ROWS & 0xFF, A4_TEAR_ROWS >> 8]))
                         await asyncio.sleep(0.3)
                         reply = await self._send(bytes([0x10, 0xFF, 0xFE, 0x45]), True, 120)
+                        _LOGGER.debug("Stop reply: %s", reply.hex(" "))
                         self._check_stop_reply(reply)
                 self._set_status("connected")
                 await self._read_printer_state()
             except Exception:
                 self._set_status("disconnected")
                 raise
+            finally:
+                self._log_notifications = False
 
     @staticmethod
     def _check_stop_reply(reply: bytes) -> None:

@@ -12,7 +12,10 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
+    CHANNELS,
     CONF_ADDRESS,
+    CONF_CHANNEL,
+    CONF_CHUNK_DELAY,
     CONF_DENSITY,
     CONF_FONT_SIZE,
     CONF_LABEL_LENGTH,
@@ -72,6 +75,12 @@ _FONT_SIZE_SELECTOR = selector.NumberSelector(
         min=MIN_FONT_SIZE, max=MAX_FONT_SIZE, step=1, unit_of_measurement="pt", mode=selector.NumberSelectorMode.BOX
     )
 )
+_CHANNEL_SELECTOR = selector.SelectSelector(
+    selector.SelectSelectorConfig(options=list(CHANNELS), mode=selector.SelectSelectorMode.DROPDOWN, translation_key="channel")
+)
+_CHUNK_DELAY_SELECTOR = selector.NumberSelector(
+    selector.NumberSelectorConfig(min=0, max=100, step=1, unit_of_measurement="ms", mode=selector.NumberSelectorMode.BOX)
+)
 _MODEL_SELECTOR = selector.SelectSelector(
     selector.SelectSelectorConfig(
         options=[MODEL_AUTO, *MODELS], mode=selector.SelectSelectorMode.LIST, translation_key="model"
@@ -99,6 +108,8 @@ def _settings_schema(current: dict[str, Any], model: str = MODEL_D11S) -> dict:
             vol.Required(CONF_DENSITY, default=str(density)): _DENSITY_SELECTORS[model],
             vol.Required(CONF_MARGIN, default=float(current[CONF_MARGIN])): _MARGIN_SELECTOR,
             vol.Required(CONF_FONT_SIZE, default=float(current[CONF_FONT_SIZE])): _FONT_SIZE_SELECTOR,
+            vol.Required(CONF_CHANNEL, default=str(current[CONF_CHANNEL])): _CHANNEL_SELECTOR,
+            vol.Required(CONF_CHUNK_DELAY, default=float(current[CONF_CHUNK_DELAY])): _CHUNK_DELAY_SELECTOR,
         })
     else:
         schema.update({
@@ -122,6 +133,8 @@ def _clean(user_input: dict[str, Any], model: str = MODEL_D11S) -> dict[str, Any
     if model == MODEL_A4:
         data[CONF_MARGIN] = float(round(float(data[CONF_MARGIN])))
         data[CONF_FONT_SIZE] = int(round(float(data[CONF_FONT_SIZE])))
+        data[CONF_CHUNK_DELAY] = int(round(float(data.get(CONF_CHUNK_DELAY, 20))))
+        data[CONF_CHANNEL] = data.get(CONF_CHANNEL) or "auto"
     else:
         data[CONF_LABEL_LENGTH] = int(data[CONF_LABEL_LENGTH])
         data[CONF_OFFSET] = round(float(data[CONF_OFFSET]) * 2) / 2

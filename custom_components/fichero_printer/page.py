@@ -1,6 +1,6 @@
 """Page renderer for the Fichero A4 printer (FICHERO_6181).
 
-The A4 printer has a 206 mm printhead across the page and prints on a roll,
+The A4 printer prints 204 mm wide rows across the page on a roll,
 so a document is laid out top to bottom at a fixed font size instead of being
 fitted to a label. Text supports a small Markdown subset:
 
@@ -30,8 +30,9 @@ except ImportError:  # pragma: no cover - exercised by the standalone tests
     _render = _util.module_from_spec(_spec)
     _spec.loader.exec_module(_render)
 
-# Printhead of the A4 printer: 206 mm at 203 dpi, taken from the vendor SDK.
-A4_WIDTH_PX = 1648
+# Raster width of the A4 printer: 204 bytes (1632 dots, 204 mm at 203 dpi),
+# the standard width of the web tool for this printer (the head takes 1680).
+A4_WIDTH_PX = 1632
 A4_BYTES_PER_ROW = A4_WIDTH_PX // 8
 DPI = 203
 DOTS_PER_MM = 8

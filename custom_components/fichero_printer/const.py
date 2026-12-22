@@ -2,7 +2,7 @@
 
 DOMAIN = "fichero_printer"
 PLATFORMS = ["binary_sensor", "button", "number", "select", "sensor"]
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 
 CONF_ADDRESS = "address"
 CONF_SWITCHBOT_ENTITY = "switchbot_entity"
@@ -14,6 +14,8 @@ CONF_OFFSET = "offset_mm"
 CONF_MODEL = "model"
 CONF_MARGIN = "margin_mm"
 CONF_FONT_SIZE = "font_size"
+CONF_CHANNEL = "channel"
+CONF_CHUNK_DELAY = "chunk_delay_ms"
 
 MODEL_D11S = "d11s"
 MODEL_A4 = "a4"
@@ -36,6 +38,9 @@ MAX_MARGIN = 30.0
 DEFAULT_FONT_SIZE = 12
 MIN_FONT_SIZE = 6
 MAX_FONT_SIZE = 72
+# Bluetooth write/notify channels to try first: automatic, or one pair.
+CHANNELS = ("auto", "2af1", "ff02", "issc")
+DEFAULT_CHUNK_DELAY = 20
 # The A4 printer has five darkness levels, the D11s three.
 DENSITY_LEVELS = {MODEL_D11S: 3, MODEL_A4: 5}
 

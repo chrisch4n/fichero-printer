@@ -264,8 +264,8 @@ off and on again afterwards.
 ### Fichero A4 printer (FICHERO_6181)
 
 The same integration also drives the Fichero A4 thermal printer (Action
-3216789, Bluetooth name `FICHERO_6181_BLE`), which prints on a roll with a
-206 mm printhead. Add it as a second printer: choose it from the list of nearby
+3216789, Bluetooth name `FICHERO_6181_BLE`), which prints 204 mm wide rows on a
+roll. Add it as a second printer: choose it from the list of nearby
 printers or select the model **A4 printer**. Each printer keeps to its own
 model, so a D11s entry never connects to the A4 printer and the other way
 round; an entry set up without an address remembers the first printer it
@@ -296,7 +296,8 @@ data:
 
 The card adapts: it shows the page preview with the paper length, font size
 buttons, a PDF chip and a list chip. Settings: print density (five levels),
-page margin and default font size.
+page margin and default font size, plus the Bluetooth channel and the pause
+between packets for printers that stay blank or skip rows.
 
 ### Install with HACS
 

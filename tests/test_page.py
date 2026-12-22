@@ -27,7 +27,7 @@ def _ink(image):
 
 def test_document_spans_the_printhead_with_margins():
     (frame,) = page.render_document("Hello A4", margin_mm=6)
-    assert frame.width == page.A4_WIDTH_PX == 1648
+    assert frame.width == page.A4_WIDTH_PX == 1632
     left, top, right, bottom = _ink(frame)
     assert left >= 48 and top >= 48 and frame.height - bottom >= 40
 
@@ -84,9 +84,9 @@ def test_pdf_pages_become_their_own_frames():
     ImageDraw.Draw(sheet).rectangle((50, 50, 545, 100), fill="black")
     buffer = io.BytesIO()
     sheet.save(buffer, format="PDF", save_all=True, append_images=[sheet])
-    pages = pdf.render_pdf(buffer.getvalue(), 1552, "2")
-    assert len(pages) == 1 and pages[0].width == 1552
-    frames = page.render_document("Deckblatt", pages=pdf.render_pdf(buffer.getvalue(), 1552))
+    pages = pdf.render_pdf(buffer.getvalue(), 1536, "2")
+    assert len(pages) == 1 and pages[0].width == 1536
+    frames = page.render_document("Deckblatt", pages=pdf.render_pdf(buffer.getvalue(), 1536))
     assert len(frames) == 3
 
 
@@ -103,12 +103,12 @@ def test_page_range_outside_the_document_is_rejected():
         pdf.parse_page_range("7-8", 5)
 
 
-def test_raster_is_206_bytes_per_row_black_is_one():
+def test_raster_is_204_bytes_per_row_black_is_one():
     frame = Image.new("1", (page.A4_WIDTH_PX, 2), 1)
     frame.putpixel((0, 1), 0)
     raster = page.frame_to_raster(frame)
-    assert len(raster) == 2 * 206
-    assert raster[0] == 0 and raster[206] == 0x80
+    assert len(raster) == 2 * 204
+    assert raster[0] == 0 and raster[204] == 0x80
 
 
 def test_limits_are_enforced():
@@ -121,6 +121,6 @@ def test_limits_are_enforced():
 
 
 def test_preview_joins_frames():
-    frames = page.render_document("Eins", pages=[Image.new("L", (1552, 400), 255)])
+    frames = page.render_document("Eins", pages=[Image.new("L", (1536, 400), 255)])
     preview = Image.open(io.BytesIO(page.render_document_preview_png(frames, 600)))
     assert preview.width == 600

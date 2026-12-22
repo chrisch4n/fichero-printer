@@ -25,7 +25,9 @@
           "offset_mm": "Druck-Versatz (mm)",
           "power_off_on_disconnect": "Beim Trennen SwitchBot drücken",
           "margin_mm": "Seitenrand (mm)",
-          "font_size": "Schriftgröße (pt)"
+          "font_size": "Schriftgröße (pt)",
+          "channel": "Bluetooth-Kanal",
+          "chunk_delay_ms": "Übertragungspause (ms)"
         },
         "data_description": {
           "switchbot_entity": "Ein Schalter, Button oder Tasten-Helfer, der die Einschalttaste des Druckers physisch drückt. Leer lassen, wenn du den Drucker von Hand einschaltest.",
@@ -35,7 +37,9 @@
           "offset_mm": "Verschiebt alles entlang des Etiketts. Positive Werte nach rechts (in Leserichtung), negative nach links. Hilft, wenn dein Drucker nicht mittig druckt.",
           "power_off_on_disconnect": "Schaltet den Drucker beim Trennen per SwitchBot aus. Nur mit SwitchBot.",
           "margin_mm": "Freier Rand links, rechts, über und unter dem Inhalt einer A4-Seite.",
-          "font_size": "Größe des normalen Texts auf A4-Seiten, wenn ein Druck keine angibt."
+          "font_size": "Größe des normalen Texts auf A4-Seiten, wenn ein Druck keine angibt.",
+          "channel": "Welches Schreib-/Benachrichtigungspaar genutzt wird. Automatisch probiert 2AF1/2AF0, dann FF02/FF01, dann den ISSC-UART. Nur ändern, wenn Drucke leer bleiben.",
+          "chunk_delay_ms": "Pause nach jedem Bluetooth-Paket. Höher stellen, wenn Zeilen fehlen oder nichts gedruckt wird; niedriger für schnellere Drucke."
         }
       }
     },
@@ -56,7 +60,9 @@
           "offset_mm": "Druck-Versatz (mm)",
           "power_off_on_disconnect": "Beim Trennen SwitchBot drücken",
           "margin_mm": "Seitenrand (mm)",
-          "font_size": "Schriftgröße (pt)"
+          "font_size": "Schriftgröße (pt)",
+          "channel": "Bluetooth-Kanal",
+          "chunk_delay_ms": "Übertragungspause (ms)"
         },
         "data_description": {
           "switchbot_entity": "Ein Schalter, Button oder Tasten-Helfer, der die Einschalttaste des Druckers physisch drückt. Leer lassen, wenn du den Drucker von Hand einschaltest.",
@@ -66,7 +72,9 @@
           "offset_mm": "Verschiebt alles entlang des Etiketts. Positive Werte nach rechts (in Leserichtung), negative nach links. Hilft, wenn dein Drucker nicht mittig druckt.",
           "power_off_on_disconnect": "Schaltet den Drucker beim Trennen per SwitchBot aus. Nur mit SwitchBot.",
           "margin_mm": "Freier Rand links, rechts, über und unter dem Inhalt einer A4-Seite.",
-          "font_size": "Größe des normalen Texts auf A4-Seiten, wenn ein Druck keine angibt."
+          "font_size": "Größe des normalen Texts auf A4-Seiten, wenn ein Druck keine angibt.",
+          "channel": "Welches Schreib-/Benachrichtigungspaar genutzt wird. Automatisch probiert 2AF1/2AF0, dann FF02/FF01, dann den ISSC-UART. Nur ändern, wenn Drucke leer bleiben.",
+          "chunk_delay_ms": "Pause nach jedem Bluetooth-Paket. Höher stellen, wenn Zeilen fehlen oder nichts gedruckt wird; niedriger für schnellere Drucke."
         }
       }
     }
@@ -114,6 +122,14 @@
         "2": "3 – normal",
         "3": "4",
         "4": "5 – dunkel"
+      }
+    },
+    "channel": {
+      "options": {
+        "auto": "Automatisch",
+        "2af1": "2AF1/2AF0 (Dienst 18F0)",
+        "ff02": "FF02/FF01 (Dienst FF00)",
+        "issc": "ISSC-Transparent-UART (49535343)"
       }
     }
   },

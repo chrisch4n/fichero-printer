@@ -520,10 +520,9 @@ def test_a4_print_sends_roll_job_with_page_width(manager_module, session, monkey
             manager._on_notify(None, bytearray(b"\x00"))
         elif data == b"\x10\xff\xfe\x45":
             manager._on_notify(None, bytearray(b"\xaa"))
-        elif data.startswith(b"\x10\xff") and data not in (b"\x10\xff\xf0\xa0\x00",):
-            manager._on_notify(None, bytearray(b"OK"))
 
-    manager.client = SimpleNamespace(is_connected=True, write_gatt_char=write, mtu_size=247)
+    manager.client = SimpleNamespace(is_connected=True, write_gatt_char=write)
+    manager._write_char = SimpleNamespace(max_write_without_response_size=244)
     manager.hass.async_add_executor_job = AsyncMock(side_effect=lambda func, *args: func(*args))
     manager._read_printer_state = AsyncMock()
     real_wait_for = asyncio.wait_for
@@ -534,17 +533,53 @@ def test_a4_print_sends_roll_job_with_page_width(manager_module, session, monkey
     monkeypatch.setattr(manager_module.asyncio, "wait_for", quick_wait_for)
     monkeypatch.setattr(manager_module.asyncio, "sleep", AsyncMock())
     asyncio.run(manager.async_print("# Einkauf\n- [ ] Milch", 1))
-    assert sent[0] == b"\x10\xff\x40"
-    assert sent[1] == b"\x10\xff\x10\x00\x03"
-    assert sent[2:5] == [b"\x10\xff\xfe\x01", b"\x00" * 12, b"\x10\xff\x10\x03\x01"]
+    assert sent[:6] == [
+        b"\x10\xff\x40", b"\x10\xff\x10\x00\x03", b"\x10\xff\x84\x02", b"\x00" * 12, b"\x10\xff\xfe\x01",
+        sent[5],
+    ]
     header = sent[5][:8]
-    assert header[:4] == b"\x1d\x76\x30\x00" and header[4:6] == (206).to_bytes(2, "little")
+    assert header[:4] == b"\x1d\x76\x30\x00" and header[4:6] == (204).to_bytes(2, "little")
     rows = int.from_bytes(header[6:8], "little")
     raster = b"".join(sent[5:-2])[8:]
-    assert len(raster) == rows * 206
-    assert max(len(chunk) for chunk in sent[5:-2]) <= 180
+    assert len(raster) == rows * 204
+    assert max(len(chunk) for chunk in sent[5:-2]) == 200
     assert sent[-2:] == [b"\x10\xff\xf0\xa0\x00", b"\x10\xff\xfe\x45"]
     assert manager.status == "connected"
+
+
+def test_a4_print_stops_when_the_printer_discards_data(manager_module, session, monkeypatch):
+    manager, _ = session
+    manager.entry.data = {"model": "a4"}
+
+    async def write(_uuid, data, response=False):
+        data = bytes(data)
+        if data == b"\x10\xff\x40":
+            manager._on_notify(None, bytearray(b"\x00"))
+        elif data.startswith(b"\x1d\x76\x30"):
+            manager._on_notify(None, bytearray(b"\xff\x10\x00\x00\x00\x01"))
+
+    manager.client = SimpleNamespace(is_connected=True, write_gatt_char=write)
+    manager._write_char = SimpleNamespace(max_write_without_response_size=20)
+    manager.hass.async_add_executor_job = AsyncMock(side_effect=lambda func, *args: func(*args))
+    real_wait_for = asyncio.wait_for
+
+    async def quick_wait_for(awaitable, timeout):
+        return await real_wait_for(awaitable, min(timeout, 0.05))
+
+    monkeypatch.setattr(manager_module.asyncio, "wait_for", quick_wait_for)
+    monkeypatch.setattr(manager_module.asyncio, "sleep", AsyncMock())
+    with pytest.raises(manager_module.HomeAssistantError, match="discarded data"):
+        asyncio.run(manager.async_print("x", 1))
+
+
+def test_channel_setting_wins_over_the_default_order(manager_module):
+    found = {
+        "0000ff02-0000-1000-8000-00805f9b34fb": "ff02", "0000ff01-0000-1000-8000-00805f9b34fb": "ff01",
+        "49535343-8841-43f4-a8d4-ecbe34729bb3": "8841", "49535343-1e4d-4bd9-ba61-23c647249616": "1e4d",
+    }
+    services = SimpleNamespace(get_characteristic=lambda uuid: found.get(uuid))
+    assert manager_module.pick_uart(services) == ("ff02", "ff01")
+    assert manager_module.pick_uart(services, "issc") == ("8841", "1e4d")
 
 
 def test_a4_printer_has_no_gap_to_calibrate(manager_module, session):

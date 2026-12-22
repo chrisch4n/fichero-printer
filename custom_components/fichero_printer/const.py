@@ -2,7 +2,7 @@
 
 DOMAIN = "fichero_printer"
 PLATFORMS = ["binary_sensor", "button", "number", "select", "sensor"]
-VERSION = "0.5.6"
+VERSION = "0.5.7"
 
 CONF_ADDRESS = "address"
 CONF_SWITCHBOT_ENTITY = "switchbot_entity"
@@ -19,6 +19,7 @@ CONF_CHUNK_DELAY = "chunk_delay_ms"
 CONF_A4_PROTOCOL = "a4_protocol"
 CONF_A4_WIDTH = "a4_width"
 CONF_WRITE_MODE = "write_mode"
+CONF_A4_BANDS = "a4_bands"
 CONF_FEED = "feed_mm"
 
 MODEL_D11S = "d11s"
@@ -49,6 +50,9 @@ DEFAULT_CHUNK_DELAY = 20
 # the web tool for the 6181 does.
 A4_PROTOCOLS = ("app", "web")
 WRITE_MODES = ("fast", "safe")
+# How A4 pages longer than one raster band are sent: each band as its own
+# job (waiting for the printer between bands) or all bands in one job.
+A4_BAND_MODES = ("jobs", "stream")
 # Blank paper added after an A4 print: the tear bar sits 20 mm past the heater line.
 DEFAULT_FEED = 20
 MAX_FEED = 60

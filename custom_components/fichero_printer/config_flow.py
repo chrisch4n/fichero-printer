@@ -18,6 +18,8 @@ from .const import (
     CONF_A4_WIDTH,
     CONF_WRITE_MODE,
     WRITE_MODES,
+    CONF_A4_BANDS,
+    A4_BAND_MODES,
     CONF_ADDRESS,
     CONF_CHANNEL,
     CONF_CHUNK_DELAY,
@@ -100,6 +102,9 @@ _A4_WIDTH_SELECTOR = selector.SelectSelector(
 _WRITE_MODE_SELECTOR = selector.SelectSelector(
     selector.SelectSelectorConfig(options=list(WRITE_MODES), mode=selector.SelectSelectorMode.LIST, translation_key="write_mode")
 )
+_A4_BANDS_SELECTOR = selector.SelectSelector(
+    selector.SelectSelectorConfig(options=list(A4_BAND_MODES), mode=selector.SelectSelectorMode.LIST, translation_key="a4_bands")
+)
 _MODEL_SELECTOR = selector.SelectSelector(
     selector.SelectSelectorConfig(
         options=[MODEL_AUTO, *MODELS], mode=selector.SelectSelectorMode.LIST, translation_key="model"
@@ -133,6 +138,7 @@ def _settings_schema(current: dict[str, Any], model: str = MODEL_D11S) -> dict:
             vol.Required(CONF_WRITE_MODE, default=str(current[CONF_WRITE_MODE])): _WRITE_MODE_SELECTOR,
             vol.Required(CONF_A4_PROTOCOL, default=str(current[CONF_A4_PROTOCOL])): _A4_PROTOCOL_SELECTOR,
             vol.Required(CONF_A4_WIDTH, default=str(current[CONF_A4_WIDTH])): _A4_WIDTH_SELECTOR,
+            vol.Required(CONF_A4_BANDS, default=str(current[CONF_A4_BANDS])): _A4_BANDS_SELECTOR,
         })
     else:
         schema.update({
@@ -162,6 +168,7 @@ def _clean(user_input: dict[str, Any], model: str = MODEL_D11S) -> dict[str, Any
         data[CONF_WRITE_MODE] = data.get(CONF_WRITE_MODE) or "fast"
         data[CONF_A4_PROTOCOL] = data.get(CONF_A4_PROTOCOL) or "app"
         data[CONF_A4_WIDTH] = int(data.get(CONF_A4_WIDTH) or 1648)
+        data[CONF_A4_BANDS] = data.get(CONF_A4_BANDS) or "jobs"
     else:
         data[CONF_LABEL_LENGTH] = int(data[CONF_LABEL_LENGTH])
         data[CONF_OFFSET] = round(float(data[CONF_OFFSET]) * 2) / 2

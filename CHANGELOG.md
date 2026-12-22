@@ -3,6 +3,16 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.5.7 – 2026-12-22
+
+### Fixed
+- A4 printer: with the bands of 0.5.6 in one job, the printer printed the
+  first band and stopped. Each band now goes out as its own print job and the
+  next one starts once the printer confirms the previous band.
+
+### Added
+- A4 setting "Long pages": one job per band (default) or all bands in one job.
+
 ## 0.5.6 – 2026-12-22
 
 ### Fixed

@@ -31,7 +31,8 @@
           "write_mode": "Paketmodus",
           "a4_protocol": "Befehlsfolge",
           "a4_width": "Zeilenbreite (Punkte)",
-          "feed_mm": "Vorschub nach dem Druck (mm)"
+          "feed_mm": "Vorschub nach dem Druck (mm)",
+          "a4_bands": "Lange Seiten"
         },
         "data_description": {
           "switchbot_entity": "Ein Schalter, Button oder Tasten-Helfer, der die Einschalttaste des Druckers physisch drückt. Leer lassen, wenn du den Drucker von Hand einschaltest.",
@@ -47,7 +48,8 @@
           "write_mode": "Schnell sendet Pakete ohne zu warten; sicher wartet, bis der Drucker jedes bestätigt (langsamer, nichts geht verloren).",
           "a4_protocol": "Reihenfolge der Befehle vor der Seite. Die andere ausprobieren, wenn Seiten leer bleiben.",
           "a4_width": "Breite einer gedruckten Zeile. 1648 ist der Wert des Herstellers, 1632 und 1680 die des Web-Tools.",
-          "feed_mm": "Papier, das nach jeder Seite nachgeschoben wird, damit sich das Ende abreißen lässt; 20 mm bringen die letzte Zeile über die Abrisskante."
+          "feed_mm": "Papier, das nach jeder Seite nachgeschoben wird, damit sich das Ende abreißen lässt; 20 mm bringen die letzte Zeile über die Abrisskante.",
+          "a4_bands": "Wie Seiten über 30 mm gesendet werden: ein Druckauftrag je 30-mm-Streifen (der Drucker stoppt nach einem Streifen pro Auftrag) oder alle Streifen in einem Auftrag."
         }
       }
     },
@@ -74,7 +76,8 @@
           "write_mode": "Paketmodus",
           "a4_protocol": "Befehlsfolge",
           "a4_width": "Zeilenbreite (Punkte)",
-          "feed_mm": "Vorschub nach dem Druck (mm)"
+          "feed_mm": "Vorschub nach dem Druck (mm)",
+          "a4_bands": "Lange Seiten"
         },
         "data_description": {
           "switchbot_entity": "Ein Schalter, Button oder Tasten-Helfer, der die Einschalttaste des Druckers physisch drückt. Leer lassen, wenn du den Drucker von Hand einschaltest.",
@@ -90,7 +93,8 @@
           "write_mode": "Schnell sendet Pakete ohne zu warten; sicher wartet, bis der Drucker jedes bestätigt (langsamer, nichts geht verloren).",
           "a4_protocol": "Reihenfolge der Befehle vor der Seite. Die andere ausprobieren, wenn Seiten leer bleiben.",
           "a4_width": "Breite einer gedruckten Zeile. 1648 ist der Wert des Herstellers, 1632 und 1680 die des Web-Tools.",
-          "feed_mm": "Papier, das nach jeder Seite nachgeschoben wird, damit sich das Ende abreißen lässt; 20 mm bringen die letzte Zeile über die Abrisskante."
+          "feed_mm": "Papier, das nach jeder Seite nachgeschoben wird, damit sich das Ende abreißen lässt; 20 mm bringen die letzte Zeile über die Abrisskante.",
+          "a4_bands": "Wie Seiten über 30 mm gesendet werden: ein Druckauftrag je 30-mm-Streifen (der Drucker stoppt nach einem Streifen pro Auftrag) oder alle Streifen in einem Auftrag."
         }
       }
     }
@@ -165,6 +169,12 @@
         "1632": "1632 (204 mm)",
         "1648": "1648 (206 mm)",
         "1680": "1680 (210 mm)"
+      }
+    },
+    "a4_bands": {
+      "options": {
+        "jobs": "Ein Auftrag je Streifen",
+        "stream": "Alle Streifen in einem Auftrag"
       }
     }
   },

@@ -546,25 +546,38 @@ def test_a4_print_sends_roll_job_with_page_width(manager_module, session, monkey
     monkeypatch.setattr(manager_module.asyncio, "wait_for", quick_wait_for)
     monkeypatch.setattr(manager_module.asyncio, "sleep", AsyncMock())
     asyncio.run(manager.async_print("# Einkauf\n- [ ] Milch", 1))
-    # Default: the vendor app's roll sequence with 206-byte rows.
-    assert sent[:5] == [
-        b"\x10\xff\x40", b"\x10\xff\x10\x00\x03", b"\x10\xff\xfe\x01", b"\x00" * 12, b"\x10\xff\x10\x03\x01",
-    ]
-    frames = _frames(b"".join(sent[5:-1]))
-    assert all(width == 206 for width, _ in frames)
-    # Bands of at most 240 rows: the printer reads only the low byte of the count.
-    counts = [len(body) // 206 for _, body in frames]
-    assert len(counts) > 1 and counts[:-1] == [240] * (len(counts) - 1)
-    raster = b"".join(body for _, body in frames)
-    assert max(len(chunk) for chunk in sent[5:-1]) == 200
-    # The page ends in 20 mm of blank rows for the tear bar, then stop.
+    # Default: the vendor app's roll sequence with 206-byte rows, one job per
+    # band of at most 240 rows (the printer reads only the low byte of the
+    # row count and prints one band per job).
+    assert sent[:2] == [b"\x10\xff\x40", b"\x10\xff\x10\x00\x03"]
+    stop = b"\x10\xff\xfe\x45"
+    assert sent[-1] == stop
+    jobs, current = [], []
+    for packet in sent[2:]:
+        if packet == stop:
+            jobs.append(current)
+            current = []
+        else:
+            current.append(packet)
+    assert len(jobs) > 1
+    raster = b""
+    for job in jobs:
+        assert job[:3] == [b"\x10\xff\xfe\x01", b"\x00" * 12, b"\x10\xff\x10\x03\x01"]
+        assert max(len(chunk) for chunk in job[3:]) <= 200
+        (frame,) = _frames(b"".join(job[3:]))
+        assert frame[0] == 206
+        raster += frame[1]
+    counts = [len(_frames(b"".join(job[3:]))[0][1]) // 206 for job in jobs]
+    assert counts[:-1] == [240] * (len(counts) - 1)
+    # The page ends in 20 mm of blank rows for the tear bar.
     assert raster[-160 * 206:] == bytes(160 * 206) and any(raster)
-    assert sent[-1] == b"\x10\xff\xfe\x45"
     assert manager.status == "connected"
 
     # The web tool's sequence, narrower rows, confirmed packets.
     sent.clear()
-    manager.entry.data = {**manager.entry.data, "a4_protocol": "web", "a4_width": 1632, "write_mode": "safe"}
+    manager.entry.data = {
+        **manager.entry.data, "a4_protocol": "web", "a4_width": 1632, "write_mode": "safe", "a4_bands": "stream",
+    }
     responses = []
     original = manager.client.write_gatt_char
 
@@ -578,7 +591,9 @@ def test_a4_print_sends_roll_job_with_page_width(manager_module, session, monkey
     asyncio.run(manager.async_print("x", 1))
     assert sent[1:5] == [b"\x10\xff\x10\x00\x03", b"\x10\xff\x84\x02", b"\x00" * 12, b"\x10\xff\xfe\x01"]
     assert sent[5][4:6] == (204).to_bytes(2, "little")
-    assert sent[-1] == b"\x10\xff\xfe\x45"
+    # Stream: all bands in one job, a single stop at the end.
+    assert sent.count(b"\x10\xff\xfe\x45") == 1 and sent[-1] == b"\x10\xff\xfe\x45"
+    assert len(_frames(b"".join(sent[5:-1]))) > 1
     assert any(responses) and not responses[0]
 
 

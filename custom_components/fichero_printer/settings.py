@@ -10,6 +10,7 @@ from .const import (
     CONF_CHANNEL,
     CONF_CHUNK_DELAY,
     CONF_WRITE_MODE,
+    CONF_A4_BANDS,
     CONF_DENSITY,
     CONF_FEED,
     CONF_FONT_SIZE,
@@ -49,6 +50,7 @@ DEFAULTS: dict[str, Any] = {
     CONF_A4_PROTOCOL: "app",
     CONF_A4_WIDTH: 1648,
     CONF_WRITE_MODE: "fast",
+    CONF_A4_BANDS: "jobs",
     CONF_FEED: DEFAULT_FEED,
 }
 

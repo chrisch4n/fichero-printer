@@ -19,6 +19,7 @@ from homeassistant.helpers.storage import Store
 from .bluez import prefer_le
 from .const import (
     CONF_ADDRESS,
+    CONF_A4_BANDS,
     CONF_A4_PROTOCOL,
     CONF_A4_WIDTH,
     CONF_CHANNEL,
@@ -800,16 +801,28 @@ class FicheroManager:
                 safe = settings[CONF_WRITE_MODE] == "safe"
                 protocol = settings[CONF_A4_PROTOCOL]
                 bytes_per_row = int(settings[CONF_A4_WIDTH]) // 8
+                # A job prints one raster band and stops: send each band as
+                # its own job, or (stream) all bands back to back in one job.
+                jobs = []
+                for rows, raster in rasters:
+                    if settings[CONF_A4_BANDS] == "stream":
+                        jobs.append((rows, a4_raster_bands(raster, rows, bytes_per_row)))
+                        continue
+                    for start in range(0, rows, A4_BAND_ROWS):
+                        count = min(A4_BAND_ROWS, rows - start)
+                        part = raster[start * bytes_per_row : (start + count) * bytes_per_row]
+                        jobs.append((count, a4_raster_bands(part, count, bytes_per_row)))
                 _LOGGER.debug(
-                    "A4 job (%s): %d frame(s), %d bytes per row, chunks of %d bytes every %.0f ms%s",
-                    protocol, len(rasters), bytes_per_row, chunk, delay * 1000, ", with response" if safe else "",
+                    "A4 job (%s, %s): %d page(s) in %d job(s), %d bytes per row, chunks of %d bytes every %.0f ms%s",
+                    protocol, settings[CONF_A4_BANDS], len(rasters), len(jobs), bytes_per_row, chunk,
+                    delay * 1000, ", with response" if safe else "",
                 )
                 density = bytes([0x10, 0xFF, 0x10, 0, int(settings[CONF_DENSITY])])
                 if protocol == "app":
                     await self._request(density, 1.5)
                     await asyncio.sleep(0.1)
                 for _ in range(copies):
-                    for rows, raster in rasters:
+                    for rows, payload in jobs:
                         self._overrun = False
                         if protocol == "app":
                             # Vendor app, roll paper: enable, wake-up, paper type 01.
@@ -824,7 +837,6 @@ class FicheroManager:
                             await self._send(b"\x00" * 12)
                             await asyncio.sleep(0.05)
                             await self._request(bytes([0x10, 0xFF, 0xFE, 0x01]), 1.0)
-                        payload = a4_raster_bands(raster, rows, bytes_per_row)
                         started = asyncio.get_running_loop().time()
                         self._buffer.clear()
                         self._response.clear()

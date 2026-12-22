@@ -3,6 +3,16 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.5.4 – 2026-12-22
+
+### Fixed
+- A4 printer: after a Home Assistant restart BlueZ could report the default
+  23-byte MTU, so pages went out in 20-byte packets, took minutes and were
+  dropped by the printer. The integration now asks BlueZ for the link's real
+  MTU and sends up to 200 bytes per packet again.
+- The transfer pause now applies per 200 bytes instead of per packet, so a
+  link that really only takes small packets keeps the printer's data rate.
+
 ## 0.5.3 – 2026-12-22
 
 ### Fixed

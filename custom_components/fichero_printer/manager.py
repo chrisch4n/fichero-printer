@@ -150,6 +150,7 @@ class FicheroManager:
         self._notify_char = NOTIFY_UUID
         self._log_notifications = False
         self._overrun = False
+        self._mtu: int | None = None
 
     @property
     def settings(self) -> dict:
@@ -352,6 +353,7 @@ class FicheroManager:
                 await client.start_notify(self._notify_char, self._on_notify)
                 if not client.is_connected:
                     raise HomeAssistantError("Printer disconnected during notification setup")
+                await self._learn_mtu(client)
                 self.client = client
                 ready = True
                 self._set_status("connected")
@@ -562,10 +564,22 @@ class FicheroManager:
     async def _send_chunked(
         self, data: bytes, chunk: int = 200, delay: float = 0.02, response: bool = False
     ) -> None:
+        """Send data in packets of `chunk` bytes, pausing `delay` per 200 bytes.
+
+        The pause is paced by bytes, not packets, so a link that only takes
+        20-byte packets keeps the printer's data rate instead of slowing to a
+        tenth of it.
+        """
+        since_pause = 0
         for offset in range(0, len(data), chunk):
-            await self._send(data[offset : offset + chunk], response=response)
-            if delay:
+            part = data[offset : offset + chunk]
+            await self._send(part, response=response)
+            since_pause += len(part)
+            if delay and since_pause >= A4_CHUNK:
                 await asyncio.sleep(delay)
+                since_pause = 0
+            elif not response:
+                await asyncio.sleep(0)
 
     async def async_print(
         self,
@@ -632,9 +646,35 @@ class FicheroManager:
                 self._set_status("disconnected")
                 raise
 
+    async def _learn_mtu(self, client) -> None:
+        """Ask BlueZ for the link's MTU.
+
+        BlueZ can report the default 23 bytes on the characteristic although
+        the link negotiated more, which cut A4 pages into 20-byte packets.
+        Acquiring the write channel returns the real value. Proxies and
+        other backends report their MTU themselves and are left alone.
+        """
+        self._mtu = None
+        backend = getattr(client, "_backend", None)
+        acquire = getattr(backend, "_acquire_mtu", None)
+        if acquire is None:
+            return
+        try:
+            async with asyncio.timeout(5):
+                await acquire()
+        except Exception as err:  # noqa: BLE001 - only an optimisation
+            _LOGGER.debug("Could not read the link MTU: %s", err)
+            return
+        mtu = getattr(backend, "_mtu_size", None)
+        if isinstance(mtu, int):
+            self._mtu = mtu
+            _LOGGER.debug("Link MTU: %d", mtu)
+
     def _write_size(self) -> int:
         """Largest write without response the link takes (MTU - 3), at most A4_CHUNK."""
         size = getattr(self._write_char, "max_write_without_response_size", None)
+        if isinstance(self._mtu, int) and self._mtu > 23:
+            size = max(size if isinstance(size, int) else 0, self._mtu - 3)
         if not isinstance(size, int):
             return A4_CHUNK
         return max(20, min(A4_CHUNK, size))

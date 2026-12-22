@@ -607,3 +607,44 @@ def test_a4_printer_has_no_gap_to_calibrate(manager_module, session):
     manager.entry.data = {"model": "a4"}
     with pytest.raises(manager_module.HomeAssistantError, match="no label gap"):
         asyncio.run(manager.async_calibrate_gap())
+
+
+def test_learns_real_mtu_from_bluez(session):
+    manager, _ = session
+    manager._write_char = SimpleNamespace(max_write_without_response_size=20)
+
+    class Backend:
+        _mtu_size = None
+
+        async def _acquire_mtu(self):
+            self._mtu_size = 247
+
+    asyncio.run(manager._learn_mtu(SimpleNamespace(_backend=Backend())))
+    assert manager._write_size() == 200
+
+    # Proxies have no _acquire_mtu; failures keep the reported size.
+    asyncio.run(manager._learn_mtu(SimpleNamespace(_backend=object())))
+    assert manager._write_size() == 20
+
+    class Broken:
+        async def _acquire_mtu(self):
+            raise RuntimeError("NotPermitted")
+
+    asyncio.run(manager._learn_mtu(SimpleNamespace(_backend=Broken())))
+    assert manager._write_size() == 20
+
+
+def test_small_packets_keep_the_data_rate(manager_module, session, monkeypatch):
+    manager, _ = session
+    sent = []
+    manager._send = AsyncMock(side_effect=lambda data, **_: sent.append(data))
+    sleeps = []
+
+    async def sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(manager_module.asyncio, "sleep", sleep)
+    asyncio.run(manager._send_chunked(bytes(1000), 20, 0.02))
+    assert len(sent) == 50 and b"".join(sent) == bytes(1000)
+    # One 20 ms pause per 200 bytes, as with 200-byte packets.
+    assert sleeps.count(0.02) == 5

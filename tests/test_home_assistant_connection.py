@@ -508,6 +508,19 @@ def test_unknown_gatt_layout_falls_back_to_a_write_and_notify_pair(manager_modul
     assert "ae30[ae01(write-without-response),ae02(notify)]" in manager_module.describe_gatt(services)
 
 
+def _frames(stream):
+    """Split a stream of GS v 0 frames into (bytes per row, body)."""
+    frames = []
+    while stream:
+        assert stream[:4] == b"\x1d\x76\x30\x00"
+        width = int.from_bytes(stream[4:6], "little")
+        rows = int.from_bytes(stream[6:8], "little")
+        assert 0 < rows <= 240
+        frames.append((width, stream[8 : 8 + width * rows]))
+        stream = stream[8 + width * rows :]
+    return frames
+
+
 def test_a4_print_sends_roll_job_with_page_width(manager_module, session, monkeypatch):
     manager, _ = session
     manager.entry.data = {"model": "a4", "density": 3, "margin_mm": 6.0, "font_size": 12}
@@ -537,11 +550,12 @@ def test_a4_print_sends_roll_job_with_page_width(manager_module, session, monkey
     assert sent[:5] == [
         b"\x10\xff\x40", b"\x10\xff\x10\x00\x03", b"\x10\xff\xfe\x01", b"\x00" * 12, b"\x10\xff\x10\x03\x01",
     ]
-    header = sent[5][:8]
-    assert header[:4] == b"\x1d\x76\x30\x00" and header[4:6] == (206).to_bytes(2, "little")
-    rows = int.from_bytes(header[6:8], "little")
-    raster = b"".join(sent[5:-1])[8:]
-    assert len(raster) == rows * 206
+    frames = _frames(b"".join(sent[5:-1]))
+    assert all(width == 206 for width, _ in frames)
+    # Bands of at most 240 rows: the printer reads only the low byte of the count.
+    counts = [len(body) // 206 for _, body in frames]
+    assert len(counts) > 1 and counts[:-1] == [240] * (len(counts) - 1)
+    raster = b"".join(body for _, body in frames)
     assert max(len(chunk) for chunk in sent[5:-1]) == 200
     # The page ends in 20 mm of blank rows for the tear bar, then stop.
     assert raster[-160 * 206:] == bytes(160 * 206) and any(raster)
@@ -675,3 +689,11 @@ def test_a4_job_moves_other_printers_off_the_adapter(manager_module, session, mo
     link.disconnect.assert_awaited_once()
     # Afterwards the monitor may reconnect the label printer again.
     assert other._paused_for == set()
+
+
+def test_a4_bands_keep_every_row(manager_module):
+    raster = bytes(range(256)) * 206  # 256 rows of 206 bytes
+    stream = manager_module.a4_raster_bands(raster, 256, 206, band=100)
+    frames = _frames(stream)
+    assert [len(body) // 206 for _, body in frames] == [100, 100, 56]
+    assert b"".join(body for _, body in frames) == raster

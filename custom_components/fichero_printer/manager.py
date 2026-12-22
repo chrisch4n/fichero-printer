@@ -67,6 +67,9 @@ _STANDARD_SERVICES = {
     f"0000{short}-0000-1000-8000-00805f9b34fb" for short in ("1800", "1801", "180a", "180f")
 }
 A4_CHUNK = 200
+# The A4 printer reads only the low byte of a GS v 0 row count: a 1355-row
+# page printed 75 rows and took the rest as commands. Pages go out in bands.
+A4_BAND_ROWS = 240
 _CHANNEL_PAIRS = {"2af1": UART_PAIRS[0], "ff02": UART_PAIRS[1], "issc": UART_PAIRS[2]}
 
 
@@ -118,6 +121,16 @@ def describe_gatt(services) -> str:
         )
         parts.append(f"{short(service.uuid)}[{chars}]")
     return " ".join(parts) or "no services"
+
+
+def a4_raster_bands(raster: bytes, rows: int, bytes_per_row: int, band: int = A4_BAND_ROWS) -> bytes:
+    """GS v 0 frames of at most `band` rows, back to back."""
+    out = bytearray()
+    for start in range(0, rows, band):
+        count = min(band, rows - start)
+        out += bytes([0x1D, 0x76, 0x30, 0, bytes_per_row & 0xFF, bytes_per_row >> 8, count & 0xFF, count >> 8])
+        out += raster[start * bytes_per_row : (start + count) * bytes_per_row]
+    return bytes(out)
 
 
 class FicheroManager:
@@ -811,17 +824,15 @@ class FicheroManager:
                             await self._send(b"\x00" * 12)
                             await asyncio.sleep(0.05)
                             await self._request(bytes([0x10, 0xFF, 0xFE, 0x01]), 1.0)
-                        header = bytes([
-                            0x1D, 0x76, 0x30, 0,
-                            bytes_per_row & 0xFF, bytes_per_row >> 8, rows & 0xFF, rows >> 8,
-                        ])
+                        payload = a4_raster_bands(raster, rows, bytes_per_row)
                         started = asyncio.get_running_loop().time()
                         self._buffer.clear()
                         self._response.clear()
-                        await self._send_chunked(header + raster, chunk, delay, safe)
+                        await self._send_chunked(payload, chunk, delay, safe)
                         _LOGGER.debug(
-                            "Sent %d rows (%d bytes) in %.1f s",
-                            rows, len(raster), asyncio.get_running_loop().time() - started,
+                            "Sent %d rows in %d bands (%d bytes) in %.1f s",
+                            rows, -(-rows // A4_BAND_ROWS), len(payload),
+                            asyncio.get_running_loop().time() - started,
                         )
                         if self._overrun:
                             raise HomeAssistantError(

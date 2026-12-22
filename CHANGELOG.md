@@ -3,6 +3,14 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.5.6 – 2026-12-22
+
+### Fixed
+- A4 printer: pages longer than 255 rows (32 mm) broke off after the first
+  few millimetres. The printer reads only the low byte of the raster's row
+  count, so a 1355-row page printed 75 rows and took the rest as commands.
+  Pages now go out as raster bands of 240 rows.
+
 ## 0.5.5 – 2026-12-22
 
 ### Fixed

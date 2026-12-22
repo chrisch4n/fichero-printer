@@ -2,7 +2,7 @@
 
 DOMAIN = "fichero_printer"
 PLATFORMS = ["binary_sensor", "button", "number", "select", "sensor"]
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 
 CONF_ADDRESS = "address"
 CONF_SWITCHBOT_ENTITY = "switchbot_entity"
@@ -16,6 +16,9 @@ CONF_MARGIN = "margin_mm"
 CONF_FONT_SIZE = "font_size"
 CONF_CHANNEL = "channel"
 CONF_CHUNK_DELAY = "chunk_delay_ms"
+CONF_A4_PROTOCOL = "a4_protocol"
+CONF_A4_WIDTH = "a4_width"
+CONF_WRITE_MODE = "write_mode"
 
 MODEL_D11S = "d11s"
 MODEL_A4 = "a4"
@@ -41,6 +44,10 @@ MAX_FONT_SIZE = 72
 # Bluetooth write/notify channels to try first: automatic, or one pair.
 CHANNELS = ("auto", "2af1", "ff02", "issc")
 DEFAULT_CHUNK_DELAY = 20
+# A4 job sequences: "app" as the vendor app/Fichero Studio sends it, "web" as
+# the web tool for the 6181 does.
+A4_PROTOCOLS = ("app", "web")
+WRITE_MODES = ("fast", "safe")
 # The A4 printer has five darkness levels, the D11s three.
 DENSITY_LEVELS = {MODEL_D11S: 3, MODEL_A4: 5}
 

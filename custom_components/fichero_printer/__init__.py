@@ -19,6 +19,7 @@ from homeassistant.helpers import config_validation as cv
 
 from .const import (
     CARD_URL,
+    CONF_A4_WIDTH,
     CONF_FONT_SIZE,
     CONF_LABEL_LENGTH,
     CONF_MARGIN,
@@ -139,6 +140,7 @@ async def async_setup(hass: HomeAssistant, _config: dict) -> bool:
                 source=call.data.get("pdf"),
                 pages=call.data.get("pdf_pages"),
                 margin_mm=float(manager.settings[CONF_MARGIN]),
+                width_px=int(manager.settings[CONF_A4_WIDTH]),
             )
         text = call.data["text"]
         multiline = call.data["multiline"]
@@ -242,7 +244,7 @@ async def ws_preview(hass: HomeAssistant, connection, msg: dict) -> None:
         if model == MODEL_A4:
             pages = await async_pdf_pages(
                 hass, data=msg.get("pdf_data"), pages=msg.get("pdf_pages"),
-                margin_mm=float(settings[CONF_MARGIN]),
+                margin_mm=float(settings[CONF_MARGIN]), width_px=int(settings[CONF_A4_WIDTH]),
             )
             frames = await hass.async_add_executor_job(
                 partial(
@@ -254,6 +256,7 @@ async def ws_preview(hass: HomeAssistant, connection, msg: dict) -> None:
                     picture=picture,
                     dither=msg.get("dither"),
                     pages=pages,
+                    width_px=int(settings[CONF_A4_WIDTH]),
                 )
             )
             png = await hass.async_add_executor_job(render_document_preview_png, frames)

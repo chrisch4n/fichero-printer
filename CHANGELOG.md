@@ -3,6 +3,14 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.5.2 – 2026-12-22
+
+### Added
+- A4 settings for the job sequence (Fichero app or web tool), the row width
+  (1632, 1648 or 1680 dots) and the packet mode (fast or confirmed), so the
+  printer's variant can be found without restarting Home Assistant. The default
+  is now the Fichero app's sequence with 1648-dot rows.
+
 ## 0.5.1 – 2026-12-22
 
 ### Fixed

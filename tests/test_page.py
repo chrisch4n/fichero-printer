@@ -103,6 +103,14 @@ def test_page_range_outside_the_document_is_rejected():
         pdf.parse_page_range("7-8", 5)
 
 
+def test_other_widths_are_supported():
+    for width in (1632, 1648, 1680):
+        (frame,) = page.render_document("x", width_px=width)
+        assert frame.width == width and len(page.frame_to_raster(frame)) == frame.height * width // 8
+    with pytest.raises(ValueError):
+        page.render_document("x", width_px=1700)
+
+
 def test_raster_is_204_bytes_per_row_black_is_one():
     frame = Image.new("1", (page.A4_WIDTH_PX, 2), 1)
     frame.putpixel((0, 1), 0)

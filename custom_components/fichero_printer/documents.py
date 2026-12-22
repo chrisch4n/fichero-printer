@@ -18,6 +18,7 @@ async def async_pdf_pages(
     source: str | None = None,
     pages: str | None = None,
     margin_mm: float = 6.0,
+    width_px: int = A4_WIDTH_PX,
 ) -> list | None:
     """Render the PDF from the card or a path/URL as page images, or None."""
     if not data and not source:
@@ -34,7 +35,7 @@ async def async_pdf_pages(
         await async_process_requirements(hass, DOMAIN, [PDF_REQUIREMENT], False)
     except Exception as err:
         raise HomeAssistantError(f"Could not install {PDF_REQUIREMENT} for PDF printing: {err}") from err
-    width = A4_WIDTH_PX - 2 * round(margin_mm * DOTS_PER_MM)
+    width = width_px - 2 * round(margin_mm * DOTS_PER_MM)
     try:
         return await hass.async_add_executor_job(render_pdf, raw, width, pages)
     except ValueError as err:

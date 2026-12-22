@@ -19,8 +19,11 @@ from homeassistant.helpers.storage import Store
 from .bluez import prefer_le
 from .const import (
     CONF_ADDRESS,
+    CONF_A4_PROTOCOL,
+    CONF_A4_WIDTH,
     CONF_CHANNEL,
     CONF_CHUNK_DELAY,
+    CONF_WRITE_MODE,
     CONF_DENSITY,
     CONF_FONT_SIZE,
     CONF_LABEL_LENGTH,
@@ -31,7 +34,7 @@ from .const import (
     MODEL_A4,
     MODEL_D11S,
 )
-from .page import A4_BYTES_PER_ROW, frame_to_raster, render_document
+from .page import frame_to_raster, render_document
 from .render import DOTS_PER_MM, render_text_raster
 from .settings import entry_settings, model_from_name, printer_model, switchbot_entity
 
@@ -533,13 +536,15 @@ class FicheroManager:
         if power_off and self.settings[CONF_POWER_OFF_ON_DISCONNECT]:
             await self._press_switchbot()
 
-    async def _send(self, data: bytes, wait: bool = False, timeout: float = 3) -> bytes:
+    async def _send(
+        self, data: bytes, wait: bool = False, timeout: float = 3, response: bool = False
+    ) -> bytes:
         if not self.connected:
             raise HomeAssistantError("Printer disconnected during operation")
         if wait:
             self._buffer.clear()
             self._response.clear()
-        await self.client.write_gatt_char(self._write_char, data, response=False)
+        await self.client.write_gatt_char(self._write_char, data, response=response)
         if wait:
             try:
                 await asyncio.wait_for(self._response.wait(), timeout)
@@ -556,10 +561,13 @@ class FicheroManager:
             _LOGGER.debug("No reply to %s", data.hex(" "))
             return b""
 
-    async def _send_chunked(self, data: bytes, chunk: int = 200, delay: float = 0.02) -> None:
+    async def _send_chunked(
+        self, data: bytes, chunk: int = 200, delay: float = 0.02, response: bool = False
+    ) -> None:
         for offset in range(0, len(data), chunk):
-            await self._send(data[offset : offset + chunk])
-            await asyncio.sleep(delay)
+            await self._send(data[offset : offset + chunk], response=response)
+            if delay:
+                await asyncio.sleep(delay)
 
     async def async_print(
         self,
@@ -657,6 +665,7 @@ class FicheroManager:
                     picture=picture,
                     dither=dither,
                     pages=pages,
+                    width_px=int(settings[CONF_A4_WIDTH]),
                 )
             )
             rasters = [
@@ -685,22 +694,41 @@ class FicheroManager:
                     await asyncio.sleep(0.3)
                 chunk = self._write_size()
                 delay = max(0, int(settings[CONF_CHUNK_DELAY])) / 1000
-                _LOGGER.debug("A4 job: %d frame(s), chunks of %d bytes every %.0f ms", len(rasters), chunk, delay * 1000)
+                safe = settings[CONF_WRITE_MODE] == "safe"
+                protocol = settings[CONF_A4_PROTOCOL]
+                bytes_per_row = int(settings[CONF_A4_WIDTH]) // 8
+                _LOGGER.debug(
+                    "A4 job (%s): %d frame(s), %d bytes per row, chunks of %d bytes every %.0f ms%s",
+                    protocol, len(rasters), bytes_per_row, chunk, delay * 1000, ", with response" if safe else "",
+                )
+                density = bytes([0x10, 0xFF, 0x10, 0, int(settings[CONF_DENSITY])])
+                if protocol == "app":
+                    await self._request(density, 1.5)
+                    await asyncio.sleep(0.1)
                 for _ in range(copies):
                     for rows, raster in rasters:
                         self._overrun = False
-                        await self._request(bytes([0x10, 0xFF, 0x10, 0, int(settings[CONF_DENSITY])]), 1.0)
-                        # Paper mode 02 = continuous roll.
-                        await self._request(bytes([0x10, 0xFF, 0x84, 0x02]), 1.0)
-                        await self._send(b"\x00" * 12)
-                        await asyncio.sleep(0.05)
-                        await self._request(bytes([0x10, 0xFF, 0xFE, 0x01]), 1.0)
+                        if protocol == "app":
+                            # Vendor app, roll paper: enable, wake-up, paper type 01.
+                            await self._request(bytes([0x10, 0xFF, 0xFE, 0x01]), 1.0)
+                            await self._send(b"\x00" * 12)
+                            await asyncio.sleep(0.05)
+                            await self._request(bytes([0x10, 0xFF, 0x10, 0x03, 0x01]), 1.0)
+                        else:
+                            # Web tool: density, continuous paper, wake-up, enable.
+                            await self._request(density, 1.0)
+                            await self._request(bytes([0x10, 0xFF, 0x84, 0x02]), 1.0)
+                            await self._send(b"\x00" * 12)
+                            await asyncio.sleep(0.05)
+                            await self._request(bytes([0x10, 0xFF, 0xFE, 0x01]), 1.0)
                         header = bytes([
                             0x1D, 0x76, 0x30, 0,
-                            A4_BYTES_PER_ROW & 0xFF, A4_BYTES_PER_ROW >> 8, rows & 0xFF, rows >> 8,
+                            bytes_per_row & 0xFF, bytes_per_row >> 8, rows & 0xFF, rows >> 8,
                         ])
                         started = asyncio.get_running_loop().time()
-                        await self._send_chunked(header + raster, chunk, delay)
+                        self._buffer.clear()
+                        self._response.clear()
+                        await self._send_chunked(header + raster, chunk, delay, safe)
                         _LOGGER.debug(
                             "Sent %d rows (%d bytes) in %.1f s",
                             rows, len(raster), asyncio.get_running_loop().time() - started,
@@ -709,9 +737,15 @@ class FicheroManager:
                             raise HomeAssistantError(
                                 "The printer discarded data: Bluetooth was too fast, raise the transfer pause"
                             )
-                        await asyncio.sleep(0.5)
-                        await self._send(bytes([0x10, 0xFF, 0xF0, A4_TEAR_ROWS & 0xFF, A4_TEAR_ROWS >> 8]))
-                        await asyncio.sleep(0.3)
+                        if protocol == "app":
+                            try:
+                                await asyncio.wait_for(self._response.wait(), 3)
+                            except TimeoutError:
+                                _LOGGER.debug("No reply after the raster")
+                        else:
+                            await asyncio.sleep(0.5)
+                            await self._send(bytes([0x10, 0xFF, 0xF0, A4_TEAR_ROWS & 0xFF, A4_TEAR_ROWS >> 8]))
+                            await asyncio.sleep(0.3)
                         reply = await self._send(bytes([0x10, 0xFF, 0xFE, 0x45]), True, 120)
                         _LOGGER.debug("Stop reply: %s", reply.hex(" "))
                         self._check_stop_reply(reply)

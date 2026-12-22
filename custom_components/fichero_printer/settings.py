@@ -5,8 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 from .const import (
+    CONF_A4_PROTOCOL,
+    CONF_A4_WIDTH,
     CONF_CHANNEL,
     CONF_CHUNK_DELAY,
+    CONF_WRITE_MODE,
     CONF_DENSITY,
     CONF_FONT_SIZE,
     CONF_MARGIN,
@@ -41,6 +44,9 @@ DEFAULTS: dict[str, Any] = {
     CONF_FONT_SIZE: DEFAULT_FONT_SIZE,
     CONF_CHANNEL: "auto",
     CONF_CHUNK_DELAY: DEFAULT_CHUNK_DELAY,
+    CONF_A4_PROTOCOL: "app",
+    CONF_A4_WIDTH: 1648,
+    CONF_WRITE_MODE: "fast",
 }
 
 

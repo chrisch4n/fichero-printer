@@ -34,6 +34,8 @@ except ImportError:  # pragma: no cover - exercised by the standalone tests
 # the standard width of the web tool for this printer (the head takes 1680).
 A4_WIDTH_PX = 1632
 A4_BYTES_PER_ROW = A4_WIDTH_PX // 8
+# Raster widths seen for this printer: web tool (standard, full) and vendor SDK.
+A4_WIDTHS = (1632, 1648, 1680)
 DPI = 203
 DOTS_PER_MM = 8
 DEFAULT_FONT_PT = 12
@@ -362,8 +364,11 @@ def render_document(
     picture: Image.Image | None = None,
     dither: bool | None = None,
     pages: list[Image.Image] | None = None,
+    width_px: int = A4_WIDTH_PX,
 ) -> list[Image.Image]:
     """Lay out text, an optional picture and PDF pages; return one image per frame."""
+    if width_px not in A4_WIDTHS:
+        raise ValueError(f"Unsupported page width: {width_px}")
     if align not in DOCUMENT_ALIGNMENTS:
         raise ValueError(f"Unknown alignment: {align}")
     if not MIN_FONT_PT <= font_pt <= MAX_FONT_PT:
@@ -373,7 +378,7 @@ def render_document(
     if len(text) > MAX_DOCUMENT_CHARS:
         raise ValueError(f"Text is too long (at most {MAX_DOCUMENT_CHARS} characters)")
     margin = round(margin_mm * DOTS_PER_MM)
-    layout = _Layout(A4_WIDTH_PX, margin, font_px(font_pt), align, True if dither is None else dither)
+    layout = _Layout(width_px, margin, font_px(font_pt), align, True if dither is None else dither)
     picture_used = [False]
     lines = text.replace("\r\n", "\n").split("\n") if text.strip() else []
     # Trim blank lines at the ends; they only waste paper.
@@ -392,7 +397,7 @@ def render_document(
     if (first := layout.image()) is not None:
         frames.append(first)
     for page in pages or []:
-        single = _Layout(A4_WIDTH_PX, margin, layout.size, align, False)
+        single = _Layout(width_px, margin, layout.size, align, False)
         single.page(page, bool(dither))
         frames.append(single.image())
     if not frames:
@@ -402,15 +407,14 @@ def render_document(
 
 def frame_to_raster(image: Image.Image) -> bytes:
     """Printer rows for one frame: 1-bit, most significant bit first, 1 = black."""
-    if image.width != A4_WIDTH_PX:
+    if image.width % 8 or image.width not in A4_WIDTHS:
         raise ValueError("Frame has the wrong width")
     return bytes(byte ^ 0xFF for byte in image.convert("1").tobytes())
 
 
 def render_document_preview_png(frames: list[Image.Image], width: int = 600) -> bytes:
     """One PNG of all frames scaled to ``width``, separated by a dashed cut line."""
-    scale = width / A4_WIDTH_PX
-    parts = [frame.convert("L").resize((width, max(1, round(frame.height * scale))), Image.Resampling.BOX)
+    parts = [frame.convert("L").resize((width, max(1, round(frame.height * width / frame.width))), Image.Resampling.BOX)
              for frame in frames]
     gap = 14
     height = sum(part.height for part in parts) + gap * (len(parts) - 1)

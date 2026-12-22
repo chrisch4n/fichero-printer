@@ -27,7 +27,10 @@
           "margin_mm": "Page margin (mm)",
           "font_size": "Font size (pt)",
           "channel": "Bluetooth channel",
-          "chunk_delay_ms": "Transfer pause (ms)"
+          "chunk_delay_ms": "Transfer pause (ms)",
+          "write_mode": "Packet mode",
+          "a4_protocol": "Job sequence",
+          "a4_width": "Row width (dots)"
         },
         "data_description": {
           "switchbot_entity": "A switch, button or input button that physically presses the printer's power button. Leave empty if you switch the printer on by hand.",
@@ -39,7 +42,10 @@
           "margin_mm": "Blank border left, right, above and below the content of an A4 page.",
           "font_size": "Size of normal text on A4 pages when a print does not set one.",
           "channel": "Which write/notify pair to use. Automatic tries 2AF1/2AF0, then FF02/FF01, then the ISSC UART. Change it only if prints stay blank.",
-          "chunk_delay_ms": "Pause after each Bluetooth packet. Raise it if prints skip rows or stay blank; lower it for faster prints."
+          "chunk_delay_ms": "Pause after each Bluetooth packet. Raise it if prints skip rows or stay blank; lower it for faster prints.",
+          "write_mode": "Fast sends packets without waiting; safe waits for the printer to confirm each one (slower, nothing is lost).",
+          "a4_protocol": "Order of commands before the page. Try the other one if pages stay blank.",
+          "a4_width": "Width of one printed row. 1648 is the vendor's value, 1632 and 1680 those of the web tool."
         }
       }
     },
@@ -62,7 +68,10 @@
           "margin_mm": "Page margin (mm)",
           "font_size": "Font size (pt)",
           "channel": "Bluetooth channel",
-          "chunk_delay_ms": "Transfer pause (ms)"
+          "chunk_delay_ms": "Transfer pause (ms)",
+          "write_mode": "Packet mode",
+          "a4_protocol": "Job sequence",
+          "a4_width": "Row width (dots)"
         },
         "data_description": {
           "switchbot_entity": "A switch, button or input button that physically presses the printer's power button. Leave empty if you switch the printer on by hand.",
@@ -74,7 +83,10 @@
           "margin_mm": "Blank border left, right, above and below the content of an A4 page.",
           "font_size": "Size of normal text on A4 pages when a print does not set one.",
           "channel": "Which write/notify pair to use. Automatic tries 2AF1/2AF0, then FF02/FF01, then the ISSC UART. Change it only if prints stay blank.",
-          "chunk_delay_ms": "Pause after each Bluetooth packet. Raise it if prints skip rows or stay blank; lower it for faster prints."
+          "chunk_delay_ms": "Pause after each Bluetooth packet. Raise it if prints skip rows or stay blank; lower it for faster prints.",
+          "write_mode": "Fast sends packets without waiting; safe waits for the printer to confirm each one (slower, nothing is lost).",
+          "a4_protocol": "Order of commands before the page. Try the other one if pages stay blank.",
+          "a4_width": "Width of one printed row. 1648 is the vendor's value, 1632 and 1680 those of the web tool."
         }
       }
     }
@@ -130,6 +142,25 @@
         "2af1": "2AF1/2AF0 (service 18F0)",
         "ff02": "FF02/FF01 (service FF00)",
         "issc": "ISSC transparent UART (49535343)"
+      }
+    },
+    "write_mode": {
+      "options": {
+        "fast": "Fast",
+        "safe": "Safe (confirmed)"
+      }
+    },
+    "a4_protocol": {
+      "options": {
+        "app": "Fichero app",
+        "web": "Web tool"
+      }
+    },
+    "a4_width": {
+      "options": {
+        "1632": "1632 (204 mm)",
+        "1648": "1648 (206 mm)",
+        "1680": "1680 (210 mm)"
       }
     }
   },

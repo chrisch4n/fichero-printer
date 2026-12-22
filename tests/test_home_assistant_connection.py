@@ -533,18 +533,37 @@ def test_a4_print_sends_roll_job_with_page_width(manager_module, session, monkey
     monkeypatch.setattr(manager_module.asyncio, "wait_for", quick_wait_for)
     monkeypatch.setattr(manager_module.asyncio, "sleep", AsyncMock())
     asyncio.run(manager.async_print("# Einkauf\n- [ ] Milch", 1))
-    assert sent[:6] == [
-        b"\x10\xff\x40", b"\x10\xff\x10\x00\x03", b"\x10\xff\x84\x02", b"\x00" * 12, b"\x10\xff\xfe\x01",
-        sent[5],
+    # Default: the vendor app's roll sequence with 206-byte rows.
+    assert sent[:5] == [
+        b"\x10\xff\x40", b"\x10\xff\x10\x00\x03", b"\x10\xff\xfe\x01", b"\x00" * 12, b"\x10\xff\x10\x03\x01",
     ]
     header = sent[5][:8]
-    assert header[:4] == b"\x1d\x76\x30\x00" and header[4:6] == (204).to_bytes(2, "little")
+    assert header[:4] == b"\x1d\x76\x30\x00" and header[4:6] == (206).to_bytes(2, "little")
     rows = int.from_bytes(header[6:8], "little")
-    raster = b"".join(sent[5:-2])[8:]
-    assert len(raster) == rows * 204
-    assert max(len(chunk) for chunk in sent[5:-2]) == 200
-    assert sent[-2:] == [b"\x10\xff\xf0\xa0\x00", b"\x10\xff\xfe\x45"]
+    raster = b"".join(sent[5:-1])[8:]
+    assert len(raster) == rows * 206
+    assert max(len(chunk) for chunk in sent[5:-1]) == 200
+    assert sent[-1] == b"\x10\xff\xfe\x45"
     assert manager.status == "connected"
+
+    # The web tool's sequence, narrower rows, confirmed packets.
+    sent.clear()
+    manager.entry.data = {**manager.entry.data, "a4_protocol": "web", "a4_width": 1632, "write_mode": "safe"}
+    responses = []
+    original = manager.client.write_gatt_char
+
+    async def logged(uuid, data, response=False):
+        responses.append(response)
+        await original(uuid, data, response)
+
+    manager.client.write_gatt_char = logged
+    # A fresh event loop needs fresh synchronisation primitives.
+    manager._response, manager._operation_lock, manager._wake_lock = asyncio.Event(), asyncio.Lock(), asyncio.Lock()
+    asyncio.run(manager.async_print("x", 1))
+    assert sent[1:5] == [b"\x10\xff\x10\x00\x03", b"\x10\xff\x84\x02", b"\x00" * 12, b"\x10\xff\xfe\x01"]
+    assert sent[5][4:6] == (204).to_bytes(2, "little")
+    assert sent[-2:] == [b"\x10\xff\xf0\xa0\x00", b"\x10\xff\xfe\x45"]
+    assert any(responses) and not responses[0]
 
 
 def test_a4_print_stops_when_the_printer_discards_data(manager_module, session, monkeypatch):

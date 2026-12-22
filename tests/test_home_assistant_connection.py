@@ -712,3 +712,14 @@ def test_a4_bands_keep_every_row(manager_module):
     frames = _frames(stream)
     assert [len(body) // 206 for _, body in frames] == [100, 100, 56]
     assert b"".join(body for _, body in frames) == raster
+
+
+def test_a4_bands_end_between_lines(manager_module):
+    bpr = 4
+    ink, blank = b"\xff" * bpr, bytes(bpr)
+    # 300 rows of text with a blank gap at rows 200-209.
+    raster = ink * 200 + blank * 10 + ink * 90
+    ranges = manager_module.a4_band_ranges(raster, 300, bpr, band=240)
+    assert ranges == [(0, 210), (210, 90)]
+    # No blank row in the second half: a hard cut at the band size.
+    assert manager_module.a4_band_ranges(ink * 300, 300, bpr, band=240) == [(0, 240), (240, 60)]

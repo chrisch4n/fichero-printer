@@ -71,6 +71,9 @@ A4_CHUNK = 200
 # The A4 printer reads only the low byte of a GS v 0 row count: a 1355-row
 # page printed 75 rows and took the rest as commands. Pages go out in bands.
 A4_BAND_ROWS = 240
+# The printer never answers enable or paper type; the vendor app waits 1 s
+# for each, which cost about 5 s per band with the raster wait.
+A4_SETUP_PAUSE = 0.3
 _CHANNEL_PAIRS = {"2af1": UART_PAIRS[0], "ff02": UART_PAIRS[1], "issc": UART_PAIRS[2]}
 
 
@@ -124,11 +127,31 @@ def describe_gatt(services) -> str:
     return " ".join(parts) or "no services"
 
 
+def a4_band_ranges(raster: bytes, rows: int, bytes_per_row: int, band: int = A4_BAND_ROWS) -> list[tuple[int, int]]:
+    """(first row, row count) of bands of at most `band` rows.
+
+    A band ends on a blank row where the second half of the band has one, so
+    the seam between two print jobs falls between lines of text.
+    """
+    blank = bytes(bytes_per_row)
+    ranges = []
+    start = 0
+    while start < rows:
+        end = min(start + band, rows)
+        if end < rows:
+            for last in range(end - 1, start + band // 2 - 1, -1):
+                if raster[last * bytes_per_row : (last + 1) * bytes_per_row] == blank:
+                    end = last + 1
+                    break
+        ranges.append((start, end - start))
+        start = end
+    return ranges
+
+
 def a4_raster_bands(raster: bytes, rows: int, bytes_per_row: int, band: int = A4_BAND_ROWS) -> bytes:
     """GS v 0 frames of at most `band` rows, back to back."""
     out = bytearray()
-    for start in range(0, rows, band):
-        count = min(band, rows - start)
+    for start, count in a4_band_ranges(raster, rows, bytes_per_row, band):
         out += bytes([0x1D, 0x76, 0x30, 0, bytes_per_row & 0xFF, bytes_per_row >> 8, count & 0xFF, count >> 8])
         out += raster[start * bytes_per_row : (start + count) * bytes_per_row]
     return bytes(out)
@@ -808,8 +831,7 @@ class FicheroManager:
                     if settings[CONF_A4_BANDS] == "stream":
                         jobs.append((rows, a4_raster_bands(raster, rows, bytes_per_row)))
                         continue
-                    for start in range(0, rows, A4_BAND_ROWS):
-                        count = min(A4_BAND_ROWS, rows - start)
+                    for start, count in a4_band_ranges(raster, rows, bytes_per_row):
                         part = raster[start * bytes_per_row : (start + count) * bytes_per_row]
                         jobs.append((count, a4_raster_bands(part, count, bytes_per_row)))
                 _LOGGER.debug(
@@ -826,10 +848,11 @@ class FicheroManager:
                         self._overrun = False
                         if protocol == "app":
                             # Vendor app, roll paper: enable, wake-up, paper type 01.
-                            await self._request(bytes([0x10, 0xFF, 0xFE, 0x01]), 1.0)
+                            # The printer answers neither; a short pause is enough.
+                            await self._request(bytes([0x10, 0xFF, 0xFE, 0x01]), A4_SETUP_PAUSE)
                             await self._send(b"\x00" * 12)
                             await asyncio.sleep(0.05)
-                            await self._request(bytes([0x10, 0xFF, 0x10, 0x03, 0x01]), 1.0)
+                            await self._request(bytes([0x10, 0xFF, 0x10, 0x03, 0x01]), A4_SETUP_PAUSE)
                         else:
                             # Web tool: density, continuous paper, wake-up, enable.
                             await self._request(density, 1.0)
@@ -850,13 +873,12 @@ class FicheroManager:
                             raise HomeAssistantError(
                                 "The printer discarded data: Bluetooth was too fast, raise the transfer pause"
                             )
-                        if protocol == "app":
-                            try:
-                                await asyncio.wait_for(self._response.wait(), 3)
-                            except TimeoutError:
-                                _LOGGER.debug("No reply after the raster")
-                        else:
-                            await asyncio.sleep(0.5)
+                        # The stop below is answered once the band is printed,
+                        # so a short pause is all the raster needs.
+                        try:
+                            await asyncio.wait_for(self._response.wait(), 0.5)
+                        except TimeoutError:
+                            pass
                         reply = await self._send(bytes([0x10, 0xFF, 0xFE, 0x45]), True, 120)
                         _LOGGER.debug("Stop reply: %s", reply.hex(" "))
                         self._check_stop_reply(reply)

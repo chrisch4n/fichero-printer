@@ -3,6 +3,15 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.5.8 – 2026-12-23
+
+### Changed
+- A4 printer: about 5 s less per 30 mm band. The printer never answers the
+  enable and paper-type commands, and the stop command is only answered once
+  the band is printed, so the long waits for replies are gone.
+- A4 printer: bands end on a blank row where possible, so the seam between
+  two print jobs falls between lines of text instead of through them.
+
 ## 0.5.7 – 2026-12-22
 
 ### Fixed

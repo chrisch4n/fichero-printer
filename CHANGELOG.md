@@ -3,6 +3,16 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.5.5 – 2026-12-22
+
+### Fixed
+- A4 printer: pages took over a minute when the label printer was connected
+  at the same time (6 s instead of 85 s for the same strip without it). Other
+  Fichero printers now leave the Bluetooth adapter during an A4 job and
+  reconnect afterwards; printing a label meanwhile still works.
+- A4 printer: the feed after a page now uses blank rows. The printer ignores
+  the `10 FF F0` feed command in roll mode, and the vendor app sends none.
+
 ## 0.5.4 – 2026-12-22
 
 ### Fixed

@@ -540,11 +540,12 @@ def test_a4_print_sends_roll_job_with_page_width(manager_module, session, monkey
     header = sent[5][:8]
     assert header[:4] == b"\x1d\x76\x30\x00" and header[4:6] == (206).to_bytes(2, "little")
     rows = int.from_bytes(header[6:8], "little")
-    raster = b"".join(sent[5:-2])[8:]
+    raster = b"".join(sent[5:-1])[8:]
     assert len(raster) == rows * 206
-    assert max(len(chunk) for chunk in sent[5:-2]) == 200
-    # 20 mm feed to the tear bar, then stop.
-    assert sent[-2:] == [b"\x10\xff\xf0\xa0\x00", b"\x10\xff\xfe\x45"]
+    assert max(len(chunk) for chunk in sent[5:-1]) == 200
+    # The page ends in 20 mm of blank rows for the tear bar, then stop.
+    assert raster[-160 * 206:] == bytes(160 * 206) and any(raster)
+    assert sent[-1] == b"\x10\xff\xfe\x45"
     assert manager.status == "connected"
 
     # The web tool's sequence, narrower rows, confirmed packets.
@@ -563,7 +564,7 @@ def test_a4_print_sends_roll_job_with_page_width(manager_module, session, monkey
     asyncio.run(manager.async_print("x", 1))
     assert sent[1:5] == [b"\x10\xff\x10\x00\x03", b"\x10\xff\x84\x02", b"\x00" * 12, b"\x10\xff\xfe\x01"]
     assert sent[5][4:6] == (204).to_bytes(2, "little")
-    assert sent[-2:] == [b"\x10\xff\xf0\xa0\x00", b"\x10\xff\xfe\x45"]
+    assert sent[-1] == b"\x10\xff\xfe\x45"
     assert any(responses) and not responses[0]
 
 
@@ -648,3 +649,29 @@ def test_small_packets_keep_the_data_rate(manager_module, session, monkeypatch):
     assert len(sent) == 50 and b"".join(sent) == bytes(1000)
     # One 20 ms pause per 200 bytes, as with 200-byte packets.
     assert sleeps.count(0.02) == 5
+
+
+def test_a4_job_moves_other_printers_off_the_adapter(manager_module, session, monkeypatch):
+    manager, _ = session
+    manager.entry.data = {"model": "a4", "feed_mm": 0}
+    other = manager_module.FicheroManager(Mock(), SimpleNamespace(entry_id="label", data={}))
+    link = other.client = SimpleNamespace(is_connected=True, disconnect=AsyncMock())
+    manager.hass.config_entries.async_entries = Mock(return_value=[
+        SimpleNamespace(entry_id="test", runtime_data=manager),
+        SimpleNamespace(entry_id="label", runtime_data=other),
+        SimpleNamespace(entry_id="broken", runtime_data=None),
+    ])
+    paused_during_job = []
+
+    async def job(rasters, copies):
+        paused_during_job.append((other.connected, set(other._paused_for)))
+        # No feed configured: the raster is the page alone.
+        assert rasters[0][0] * (1648 // 8) == len(rasters[0][1])
+
+    manager._run_a4_job = job
+    manager.hass.async_add_executor_job = AsyncMock(side_effect=lambda func, *args: func(*args))
+    asyncio.run(manager.async_print("Hallo", 1))
+    assert paused_during_job == [(False, {"test"})]
+    link.disconnect.assert_awaited_once()
+    # Afterwards the monitor may reconnect the label printer again.
+    assert other._paused_for == set()

@@ -32,6 +32,7 @@ from .const import (
     CONF_OFFSET,
     CONF_POWER_OFF_ON_DISCONNECT,
     CONF_STARTUP_DELAY,
+    DOMAIN,
     MODEL_A4,
     MODEL_D11S,
 )
@@ -151,6 +152,7 @@ class FicheroManager:
         self._log_notifications = False
         self._overrun = False
         self._mtu: int | None = None
+        self._paused_for: set[str] = set()
 
     @property
     def settings(self) -> dict:
@@ -206,7 +208,7 @@ class FicheroManager:
 
                     # Only try to connect when the printer is already
                     # advertising. Never press the SwitchBot from the monitor.
-                    target = None if self._hold else self._visible_printer()
+                    target = None if self._hold or self._paused_for else self._visible_printer()
 
                     if target is not None:
                         async with self._operation_lock:
@@ -646,6 +648,39 @@ class FicheroManager:
                 self._set_status("disconnected")
                 raise
 
+    def _peers(self) -> list[FicheroManager]:
+        """Managers of the other Fichero printers set up in Home Assistant."""
+        try:
+            entries = list(self.hass.config_entries.async_entries(DOMAIN))
+        except TypeError:
+            return []
+        return [
+            entry.runtime_data
+            for entry in entries
+            if entry.entry_id != self.entry.entry_id
+            and isinstance(getattr(entry, "runtime_data", None), FicheroManager)
+        ]
+
+    async def async_pause_for(self, owner: str) -> None:
+        """Leave the Bluetooth adapter to another printer's A4 job.
+
+        The monitor does not reconnect until resume_after; a print request
+        for this printer still connects it.
+        """
+        self._paused_for.add(owner)
+        if not self.connected:
+            return
+        _LOGGER.debug("Disconnecting %s while %s prints a page", self.entry.entry_id, owner)
+        try:
+            async with asyncio.timeout(30):
+                await self.async_disconnect(power_off=False)
+        except Exception as err:  # noqa: BLE001 - the page prints anyway, only slower
+            _LOGGER.debug("Could not disconnect %s: %s", self.entry.entry_id, err)
+
+    def resume_after(self, owner: str) -> None:
+        """Let the monitor reconnect once no A4 job needs the adapter."""
+        self._paused_for.discard(owner)
+
     async def _learn_mtu(self, client) -> None:
         """Ask BlueZ for the link's MTU.
 
@@ -683,8 +718,11 @@ class FicheroManager:
         """Print a document on the A4 printer (roll paper), one frame at a time.
 
         Sequence of the web tool for this printer: density, continuous paper,
-        wake-up bytes, enable, GS v 0 raster in paced chunks, feed to the tear
-        bar, then stop, which the printer acknowledges with AA once printed.
+        wake-up bytes, enable, GS v 0 raster in paced chunks (ending in blank
+        rows that feed the print past the tear bar), then stop, which the
+        printer acknowledges with AA once printed. Other Fichero printers step
+        off the Bluetooth adapter meanwhile: an idle second link slowed pages
+        down more than tenfold.
         """
         text = text.strip()
         if not text and picture is None and not pages:
@@ -706,12 +744,26 @@ class FicheroManager:
                     width_px=int(settings[CONF_A4_WIDTH]),
                 )
             )
-            rasters = [
-                (frame.height, await self.hass.async_add_executor_job(frame_to_raster, frame))
-                for frame in frames
-            ]
+            # The printer ignores feed commands in roll mode (the vendor app
+            # sends none either), so the feed to the tear bar is blank rows.
+            feed_rows = max(0, int(settings[CONF_FEED])) * DOTS_PER_MM
+            rasters = []
+            for frame in frames:
+                raster = await self.hass.async_add_executor_job(frame_to_raster, frame)
+                rasters.append((frame.height + feed_rows, raster + bytes(feed_rows * (frame.width // 8))))
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
+        peers = self._peers()
+        for peer in peers:
+            await peer.async_pause_for(self.entry.entry_id)
+        try:
+            await self._run_a4_job(rasters, copies)
+        finally:
+            for peer in peers:
+                peer.resume_after(self.entry.entry_id)
+
+    async def _run_a4_job(self, rasters, copies) -> None:
+        settings = self.settings
         self._hold = False
         if not self.connected:
             await self._wake_and_wait_for_connection()
@@ -782,11 +834,6 @@ class FicheroManager:
                                 _LOGGER.debug("No reply after the raster")
                         else:
                             await asyncio.sleep(0.5)
-                        # Feed the end of the print past the tear bar.
-                        feed = max(0, min(0xFFFF, int(settings[CONF_FEED]) * 8))
-                        if feed:
-                            await self._send(bytes([0x10, 0xFF, 0xF0, feed & 0xFF, feed >> 8]))
-                            await asyncio.sleep(0.3)
                         reply = await self._send(bytes([0x10, 0xFF, 0xFE, 0x45]), True, 120)
                         _LOGGER.debug("Stop reply: %s", reply.hex(" "))
                         self._check_stop_reply(reply)

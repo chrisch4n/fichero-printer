@@ -300,8 +300,8 @@ page margin, default font size and the feed after printing, plus the Bluetooth
 channel, the pause between packets, the packet mode, the job sequence and the
 row width for printers that stay blank or skip rows. Tested on a FICHERO_6181:
 Fichero app sequence, 1648-dot rows, FF02/FF01 channel, no transfer pause, the
-whole page in one piece (15 cm so far) and the printer's feed command. The
-printer needs the data as fast as it prints, about 90 rows (11 mm) per second.
+whole page in one piece (up to a full A4 page) and the printer's feed command.
+The printer needs the data as fast as it prints, about 80 rows (10 mm) per second.
 With slower transfers, pages had faint copies of earlier rows or broke off.
 Thermal paper prints on its coated side only; a blank page with a normal feed
 usually means the roll is in the wrong way round.

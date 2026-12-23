@@ -7,14 +7,14 @@ Versions follow the `version` in `custom_components/fichero_printer/manifest.jso
 
 ### Changed
 - A4 printer: by default, a page now goes out in one piece and the paper is
-  fed with the printer's feed command. A 15 cm page printed correctly this way
-  on a FICHERO_6181. Settings saved earlier stay as they are.
+  fed with the printer's feed command. A full A4 page printed correctly this
+  way on a FICHERO_6181. Settings saved earlier stay as they are.
 
 ### Fixed
 - Wrong explanations in the entries for 0.5.5 to 0.5.7, corrected there: the
   printer does read the full row count, print several rasters in one job and
   feed on `10 FF F0`. The pages that broke off arrived at 3 to 15 rows per
-  second. The printer prints about 90, so it most likely ran out of data.
+  second. The printer prints about 80, so it most likely ran out of data.
 
 ## 0.5.10 – 2026-12-23
 

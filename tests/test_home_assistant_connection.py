@@ -523,7 +523,9 @@ def _frames(stream):
 
 def test_a4_print_sends_roll_job_with_page_width(manager_module, session, monkeypatch):
     manager, _ = session
-    manager.entry.data = {"model": "a4", "density": 3, "margin_mm": 6.0, "font_size": 12}
+    manager.entry.data = {
+        "model": "a4", "density": 3, "margin_mm": 6.0, "font_size": 12, "a4_bands": "jobs", "a4_feed": "rows",
+    }
     sent = []
 
     async def write(_uuid, data, response=False):
@@ -546,9 +548,8 @@ def test_a4_print_sends_roll_job_with_page_width(manager_module, session, monkey
     monkeypatch.setattr(manager_module.asyncio, "wait_for", quick_wait_for)
     monkeypatch.setattr(manager_module.asyncio, "sleep", AsyncMock())
     asyncio.run(manager.async_print("# Einkauf\n- [ ] Milch", 1))
-    # Default: the vendor app's roll sequence with 206-byte rows, one job per
-    # band of at most 240 rows (the printer reads only the low byte of the
-    # row count and prints one band per job).
+    # The vendor app's roll sequence with 206-byte rows, here with one job per
+    # band of at most 240 rows.
     assert sent[:2] == [b"\x10\xff\x40", b"\x10\xff\x10\x00\x03"]
     stop = b"\x10\xff\xfe\x45"
     assert sent[-1] == stop
@@ -757,9 +758,9 @@ def _a4_link(manager, sent, on_stop):
     manager._read_printer_state = AsyncMock()
 
 
-def test_a4_whole_page_with_feed_command(manager_module, session, monkeypatch):
+def test_a4_default_is_the_whole_page_with_the_feed_command(manager_module, session, monkeypatch):
     manager, _ = session
-    manager.entry.data = {"model": "a4", "a4_bands": "single", "a4_feed": "command", "feed_mm": 20}
+    manager.entry.data = {"model": "a4"}
     sent = []
     _a4_link(manager, sent, lambda: manager._on_notify(None, bytearray(b"\xaa")))
     real_wait_for = asyncio.wait_for

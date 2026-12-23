@@ -2,7 +2,7 @@
 
 DOMAIN = "fichero_printer"
 PLATFORMS = ["binary_sensor", "button", "number", "select", "sensor"]
-VERSION = "0.5.10"
+VERSION = "0.5.11"
 
 CONF_ADDRESS = "address"
 CONF_SWITCHBOT_ENTITY = "switchbot_entity"
@@ -53,14 +53,14 @@ DEFAULT_CHUNK_DELAY = 0
 # the web tool for the 6181 does.
 A4_PROTOCOLS = ("app", "web")
 WRITE_MODES = ("fast", "safe")
-# How A4 pages longer than one raster band are sent: each band as its own
-# job (waiting for the printer between bands) or all bands in one job.
-# "single" sends the whole page as one raster.
-A4_BAND_MODES = ("jobs", "stream", "single")
-# How the paper is fed after a page: blank rows in the raster, or the
-# printer's feed command.
-A4_FEED_MODES = ("rows", "command")
-# Blank paper added after an A4 print: the tear bar sits 20 mm past the heater line.
+# How an A4 page is sent: as one raster, as 30 mm bands in one job, or as
+# bands with a job each (waiting for the printer in between). All three
+# printed correctly on a FICHERO_6181.
+A4_BAND_MODES = ("single", "stream", "jobs")
+# How the paper is fed after a page: with the printer's feed command or with
+# blank rows in the raster.
+A4_FEED_MODES = ("command", "rows")
+# Paper fed after an A4 page so that its last row clears the tear bar.
 DEFAULT_FEED = 20
 MAX_FEED = 60
 # The A4 printer has five darkness levels, the D11s three.

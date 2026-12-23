@@ -69,8 +69,7 @@ _STANDARD_SERVICES = {
     f"0000{short}-0000-1000-8000-00805f9b34fb" for short in ("1800", "1801", "180a", "180f")
 }
 A4_CHUNK = 200
-# The A4 printer reads only the low byte of a GS v 0 row count: a 1355-row
-# page printed 75 rows and took the rest as commands. Pages go out in bands.
+# Band height (30 mm) for the settings that send a page in bands.
 A4_BAND_ROWS = 240
 # The printer never answers enable or paper type; the vendor app waits 1 s
 # for each, which cost about 5 s per band with the raster wait.
@@ -813,8 +812,8 @@ class FicheroManager:
                     width_px=int(settings[CONF_A4_WIDTH]),
                 )
             )
-            # Feed to the tear bar as blank rows, unless the printer's feed
-            # command is chosen; _run_a4_job sends that one after the page.
+            # Blank rows are part of the page; the feed command is sent after
+            # it, in _run_a4_job.
             feed_rows = self._a4_feed_rows if settings[CONF_A4_FEED] == "rows" else 0
             rasters = []
             for frame in frames:

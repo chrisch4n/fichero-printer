@@ -45,13 +45,13 @@
           "margin_mm": "Freier Rand links, rechts, über und unter dem Inhalt einer A4-Seite.",
           "font_size": "Größe des normalen Texts auf A4-Seiten, wenn ein Druck keine angibt.",
           "channel": "Welches Schreib-/Benachrichtigungspaar genutzt wird. Automatisch probiert 2AF1/2AF0, dann FF02/FF01, dann den ISSC-UART. Nur ändern, wenn Drucke leer bleiben.",
-          "chunk_delay_ms": "Pause nach je 200 Bytes. 0 passt für den A4-Drucker: Mit Pause gehen ihm die Daten aus und er druckt blasse, gepunktete Kopien früherer Zeilen. Nur erhöhen, wenn Zeilen fehlen.",
+          "chunk_delay_ms": "Pause nach je 200 Bytes. 0 passt für den A4-Drucker: Mit Pause gehen ihm die Daten aus. Dann druckt er blasse, gepunktete Kopien früherer Zeilen oder bricht mitten in der Seite ab. Nur erhöhen, wenn Zeilen fehlen.",
           "write_mode": "Schnell sendet Pakete ohne zu warten; sicher wartet, bis der Drucker jedes bestätigt (langsamer, nichts geht verloren).",
           "a4_protocol": "Reihenfolge der Befehle vor der Seite. Die andere ausprobieren, wenn Seiten leer bleiben.",
           "a4_width": "Breite einer gedruckten Zeile. 1648 ist der Wert des Herstellers, 1632 und 1680 die des Web-Tools.",
           "feed_mm": "Papier, das nach jeder Seite nachgeschoben wird, damit sich das Ende abreißen lässt; 20 mm bringen die letzte Zeile über die Abrisskante.",
-          "a4_bands": "Wie Seiten über 30 mm gesendet werden: in 30-mm-Streifen mit je einem Druckauftrag, alle Streifen in einem Auftrag oder die ganze Seite in einem Stück.",
-          "a4_feed": "Wie das Papier nach einer Seite nachgeschoben wird: mit leeren Zeilen am Seitenende oder mit dem Vorschub-Befehl des Druckers."
+          "a4_bands": "Wie lange Seiten gesendet werden. Standard ist die ganze Seite in einem Stück. Die 30-mm-Streifen sind zum Ausprobieren da, falls eine lange Seite abbricht.",
+          "a4_feed": "Wie das Papier nach einer Seite nachgeschoben wird: mit dem Vorschub-Befehl des Druckers oder mit leeren Zeilen am Seitenende."
         }
       }
     },
@@ -92,13 +92,13 @@
           "margin_mm": "Freier Rand links, rechts, über und unter dem Inhalt einer A4-Seite.",
           "font_size": "Größe des normalen Texts auf A4-Seiten, wenn ein Druck keine angibt.",
           "channel": "Welches Schreib-/Benachrichtigungspaar genutzt wird. Automatisch probiert 2AF1/2AF0, dann FF02/FF01, dann den ISSC-UART. Nur ändern, wenn Drucke leer bleiben.",
-          "chunk_delay_ms": "Pause nach je 200 Bytes. 0 passt für den A4-Drucker: Mit Pause gehen ihm die Daten aus und er druckt blasse, gepunktete Kopien früherer Zeilen. Nur erhöhen, wenn Zeilen fehlen.",
+          "chunk_delay_ms": "Pause nach je 200 Bytes. 0 passt für den A4-Drucker: Mit Pause gehen ihm die Daten aus. Dann druckt er blasse, gepunktete Kopien früherer Zeilen oder bricht mitten in der Seite ab. Nur erhöhen, wenn Zeilen fehlen.",
           "write_mode": "Schnell sendet Pakete ohne zu warten; sicher wartet, bis der Drucker jedes bestätigt (langsamer, nichts geht verloren).",
           "a4_protocol": "Reihenfolge der Befehle vor der Seite. Die andere ausprobieren, wenn Seiten leer bleiben.",
           "a4_width": "Breite einer gedruckten Zeile. 1648 ist der Wert des Herstellers, 1632 und 1680 die des Web-Tools.",
           "feed_mm": "Papier, das nach jeder Seite nachgeschoben wird, damit sich das Ende abreißen lässt; 20 mm bringen die letzte Zeile über die Abrisskante.",
-          "a4_bands": "Wie Seiten über 30 mm gesendet werden: in 30-mm-Streifen mit je einem Druckauftrag, alle Streifen in einem Auftrag oder die ganze Seite in einem Stück.",
-          "a4_feed": "Wie das Papier nach einer Seite nachgeschoben wird: mit leeren Zeilen am Seitenende oder mit dem Vorschub-Befehl des Druckers."
+          "a4_bands": "Wie lange Seiten gesendet werden. Standard ist die ganze Seite in einem Stück. Die 30-mm-Streifen sind zum Ausprobieren da, falls eine lange Seite abbricht.",
+          "a4_feed": "Wie das Papier nach einer Seite nachgeschoben wird: mit dem Vorschub-Befehl des Druckers oder mit leeren Zeilen am Seitenende."
         }
       }
     }

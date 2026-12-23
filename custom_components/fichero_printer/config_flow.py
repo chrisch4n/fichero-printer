@@ -175,8 +175,8 @@ def _clean(user_input: dict[str, Any], model: str = MODEL_D11S) -> dict[str, Any
         data[CONF_WRITE_MODE] = data.get(CONF_WRITE_MODE) or "fast"
         data[CONF_A4_PROTOCOL] = data.get(CONF_A4_PROTOCOL) or "app"
         data[CONF_A4_WIDTH] = int(data.get(CONF_A4_WIDTH) or 1648)
-        data[CONF_A4_BANDS] = data.get(CONF_A4_BANDS) or "jobs"
-        data[CONF_A4_FEED] = data.get(CONF_A4_FEED) or "rows"
+        data[CONF_A4_BANDS] = data.get(CONF_A4_BANDS) or "single"
+        data[CONF_A4_FEED] = data.get(CONF_A4_FEED) or "command"
     else:
         data[CONF_LABEL_LENGTH] = int(data[CONF_LABEL_LENGTH])
         data[CONF_OFFSET] = round(float(data[CONF_OFFSET]) * 2) / 2

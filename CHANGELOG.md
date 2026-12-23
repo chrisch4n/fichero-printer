@@ -3,6 +3,19 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.5.11 – 2026-12-23
+
+### Changed
+- A4 printer: by default, a page now goes out in one piece and the paper is
+  fed with the printer's feed command. A 15 cm page printed correctly this way
+  on a FICHERO_6181. Settings saved earlier stay as they are.
+
+### Fixed
+- Wrong explanations in the entries for 0.5.5 to 0.5.7, corrected there: the
+  printer does read the full row count, print several rasters in one job and
+  feed on `10 FF F0`. The pages that broke off arrived at 3 to 15 rows per
+  second. The printer prints about 90, so it most likely ran out of data.
+
 ## 0.5.10 – 2026-12-23
 
 ### Added
@@ -37,8 +50,9 @@ Versions follow the `version` in `custom_components/fichero_printer/manifest.jso
 
 ### Fixed
 - A4 printer: with the bands of 0.5.6 in one job, the printer printed the
-  first band and stopped. Each band now goes out as its own print job and the
-  next one starts once the printer confirms the previous band.
+  first lines and stopped. Each band now goes out as its own print job and the
+  next one starts once the printer confirms the previous band. (Correction in
+  0.5.11: several bands in one job do print.)
 
 ### Added
 - A4 setting "Long pages": one job per band (default) or all bands in one job.
@@ -46,10 +60,9 @@ Versions follow the `version` in `custom_components/fichero_printer/manifest.jso
 ## 0.5.6 – 2026-12-22
 
 ### Fixed
-- A4 printer: pages longer than 255 rows (32 mm) broke off after the first
-  few millimetres. The printer reads only the low byte of the raster's row
-  count, so a 1355-row page printed 75 rows and took the rest as commands.
-  Pages now go out as raster bands of 240 rows.
+- A4 printer: a 1355-row page broke off after the first few millimetres. Pages
+  now go out as raster bands of 240 rows. (Correction in 0.5.11: the number of
+  rows was not the cause.)
 
 ## 0.5.5 – 2026-12-22
 
@@ -58,8 +71,9 @@ Versions follow the `version` in `custom_components/fichero_printer/manifest.jso
   at the same time (6 s instead of 85 s for the same strip without it). Other
   Fichero printers now leave the Bluetooth adapter during an A4 job and
   reconnect afterwards; printing a label meanwhile still works.
-- A4 printer: the feed after a page now uses blank rows. The printer ignores
-  the `10 FF F0` feed command in roll mode, and the vendor app sends none.
+- A4 printer: the feed after a page now uses blank rows, because the
+  `10 FF F0` feed command seemed to have no effect. (Correction in 0.5.11: it
+  does feed.)
 
 ## 0.5.4 – 2026-12-22
 

@@ -51,8 +51,8 @@ DEFAULTS: dict[str, Any] = {
     CONF_A4_PROTOCOL: "app",
     CONF_A4_WIDTH: 1648,
     CONF_WRITE_MODE: "fast",
-    CONF_A4_BANDS: "jobs",
-    CONF_A4_FEED: "rows",
+    CONF_A4_BANDS: "single",
+    CONF_A4_FEED: "command",
     CONF_FEED: DEFAULT_FEED,
 }
 

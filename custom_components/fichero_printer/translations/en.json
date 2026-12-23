@@ -45,13 +45,13 @@
           "margin_mm": "Blank border left, right, above and below the content of an A4 page.",
           "font_size": "Size of normal text on A4 pages when a print does not set one.",
           "channel": "Which write/notify pair to use. Automatic tries 2AF1/2AF0, then FF02/FF01, then the ISSC UART. Change it only if prints stay blank.",
-          "chunk_delay_ms": "Pause after every 200 bytes. 0 is right for the A4 printer: with a pause it runs out of data and prints faint dotted copies of earlier rows. Raise it only if rows go missing.",
+          "chunk_delay_ms": "Pause after every 200 bytes. 0 is right for the A4 printer: with a pause it runs out of data. It then prints faint dotted copies of earlier rows or stops in the middle of a page. Raise it only if rows go missing.",
           "write_mode": "Fast sends packets without waiting; safe waits for the printer to confirm each one (slower, nothing is lost).",
           "a4_protocol": "Order of commands before the page. Try the other one if pages stay blank.",
           "a4_width": "Width of one printed row. 1648 is the vendor's value, 1632 and 1680 those of the web tool.",
           "feed_mm": "Paper fed after each page so the end can be torn off; 20 mm brings the last line past the tear bar.",
-          "a4_bands": "How pages longer than 30 mm are sent: in 30 mm bands with one print job each, all bands in one job, or the whole page in one piece.",
-          "a4_feed": "How the paper is fed after a page: with blank rows at the end of the page or with the printer's feed command."
+          "a4_bands": "How long pages are sent. The default is the whole page in one piece. The 30 mm bands are there to try if a long page breaks off.",
+          "a4_feed": "How the paper is fed after a page: with the printer's feed command or with blank rows at the end of the page."
         }
       }
     },
@@ -92,13 +92,13 @@
           "margin_mm": "Blank border left, right, above and below the content of an A4 page.",
           "font_size": "Size of normal text on A4 pages when a print does not set one.",
           "channel": "Which write/notify pair to use. Automatic tries 2AF1/2AF0, then FF02/FF01, then the ISSC UART. Change it only if prints stay blank.",
-          "chunk_delay_ms": "Pause after every 200 bytes. 0 is right for the A4 printer: with a pause it runs out of data and prints faint dotted copies of earlier rows. Raise it only if rows go missing.",
+          "chunk_delay_ms": "Pause after every 200 bytes. 0 is right for the A4 printer: with a pause it runs out of data. It then prints faint dotted copies of earlier rows or stops in the middle of a page. Raise it only if rows go missing.",
           "write_mode": "Fast sends packets without waiting; safe waits for the printer to confirm each one (slower, nothing is lost).",
           "a4_protocol": "Order of commands before the page. Try the other one if pages stay blank.",
           "a4_width": "Width of one printed row. 1648 is the vendor's value, 1632 and 1680 those of the web tool.",
           "feed_mm": "Paper fed after each page so the end can be torn off; 20 mm brings the last line past the tear bar.",
-          "a4_bands": "How pages longer than 30 mm are sent: in 30 mm bands with one print job each, all bands in one job, or the whole page in one piece.",
-          "a4_feed": "How the paper is fed after a page: with blank rows at the end of the page or with the printer's feed command."
+          "a4_bands": "How long pages are sent. The default is the whole page in one piece. The 30 mm bands are there to try if a long page breaks off.",
+          "a4_feed": "How the paper is fed after a page: with the printer's feed command or with blank rows at the end of the page."
         }
       }
     }

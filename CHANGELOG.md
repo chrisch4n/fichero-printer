@@ -3,6 +3,18 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.5.10 – 2026-12-23
+
+### Added
+- A4 printer: "Long pages" can also send the whole page in one piece, and the
+  new setting "Feed method" can use the printer's feed command instead of
+  blank rows.
+
+### Fixed
+- A4 printer: any message from the printer counted as the end of a page,
+  including the notices it sends while printing. The integration now waits
+  for the actual confirmation.
+
 ## 0.5.9 – 2026-12-23
 
 ### Fixed

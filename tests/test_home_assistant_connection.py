@@ -723,3 +723,82 @@ def test_a4_bands_end_between_lines(manager_module):
     assert ranges == [(0, 210), (210, 90)]
     # No blank row in the second half: a hard cut at the band size.
     assert manager_module.a4_band_ranges(ink * 300, 300, bpr, band=240) == [(0, 240), (240, 60)]
+
+
+def test_a4_page_modes(manager_module):
+    raster = (b"\xff" * 206) * 600
+    ((rows, frames, data),) = manager_module.a4_jobs(raster, 600, 206, "single")
+    assert (rows, frames) == (600, 1)
+    # One raster with the full 16-bit row count.
+    assert data[:8] == b"\x1d\x76\x30\x00" + (206).to_bytes(2, "little") + (600).to_bytes(2, "little")
+    assert data[8:] == raster
+    ((rows, frames, data),) = manager_module.a4_jobs(raster, 600, 206, "stream")
+    assert (rows, frames) == (600, 3)
+    assert b"".join(body for _, body in _frames(data)) == raster
+    jobs = manager_module.a4_jobs(raster, 600, 206, "jobs")
+    assert [(rows, frames) for rows, frames, _ in jobs] == [(240, 1), (240, 1), (120, 1)]
+    assert b"".join(_frames(data)[0][1] for _, _, data in jobs) == raster
+
+
+def _a4_link(manager, sent, on_stop):
+    """A connected A4 printer that answers the status query and the stop."""
+
+    async def write(_uuid, data, response=False):
+        data = bytes(data)
+        sent.append(data)
+        if data == b"\x10\xff\x40":
+            manager._on_notify(None, bytearray(b"\x00"))
+        elif data == b"\x10\xff\xfe\x45":
+            on_stop()
+
+    manager.client = SimpleNamespace(is_connected=True, write_gatt_char=write)
+    manager._write_char = SimpleNamespace(max_write_without_response_size=244)
+    manager.hass.async_add_executor_job = AsyncMock(side_effect=lambda func, *args: func(*args))
+    manager._read_printer_state = AsyncMock()
+
+
+def test_a4_whole_page_with_feed_command(manager_module, session, monkeypatch):
+    manager, _ = session
+    manager.entry.data = {"model": "a4", "a4_bands": "single", "a4_feed": "command", "feed_mm": 20}
+    sent = []
+    _a4_link(manager, sent, lambda: manager._on_notify(None, bytearray(b"\xaa")))
+    real_wait_for = asyncio.wait_for
+
+    async def quick_wait_for(awaitable, timeout):
+        return await real_wait_for(awaitable, min(timeout, 0.05))
+
+    monkeypatch.setattr(manager_module.asyncio, "wait_for", quick_wait_for)
+    monkeypatch.setattr(manager_module.asyncio, "sleep", AsyncMock())
+    asyncio.run(manager.async_print("\n".join(f"Zeile {n}" for n in range(12)), 1))
+    # One job: the raster, then the feed command and the stop.
+    assert sent.count(b"\x10\xff\xfe\x45") == 1
+    assert sent[-2:] == [b"\x10\xff\xf0\xa0\x00", b"\x10\xff\xfe\x45"]
+    stream = b"".join(sent[5:-2])
+    rows = int.from_bytes(stream[6:8], "little")
+    assert rows > 255 and len(stream) == 8 + rows * 206
+    # No blank feed rows: the page ends with its own margin (6 mm).
+    ink = [any(stream[8 + r * 206 : 8 + (r + 1) * 206]) for r in range(rows)]
+    assert rows - 1 - max(r for r, dark in enumerate(ink) if dark) < 80
+
+
+def test_a4_waits_for_the_page_not_for_notices(manager_module, session):
+    manager, _ = session
+
+    def notices_then_done():
+        manager._on_notify(None, bytearray(b"\xfb\x00"))
+        loop = asyncio.get_running_loop()
+        loop.call_later(0.12, manager._on_notify, None, bytearray(b"\xfb\x03"))
+        loop.call_later(0.24, manager._on_notify, None, bytearray(b"\xaa"))
+
+    _a4_link(manager, [], notices_then_done)
+
+    async def run(timeout):
+        manager._response = asyncio.Event()
+        return await manager._stop_a4_job(timeout)
+
+    assert asyncio.run(run(2)) == b"\xaa"
+
+    # Only notices: that is not a finished page.
+    _a4_link(manager, [], lambda: manager._on_notify(None, bytearray(b"\xfb\x00")))
+    with pytest.raises(manager_module.PrinterNoReply):
+        asyncio.run(run(0.2))

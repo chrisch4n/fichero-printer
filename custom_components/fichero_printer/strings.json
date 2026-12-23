@@ -32,7 +32,8 @@
           "a4_protocol": "Job sequence",
           "a4_width": "Row width (dots)",
           "feed_mm": "Feed after printing (mm)",
-          "a4_bands": "Long pages"
+          "a4_bands": "Long pages",
+          "a4_feed": "Feed method"
         },
         "data_description": {
           "switchbot_entity": "A switch, button or input button that physically presses the printer's power button. Leave empty if you switch the printer on by hand.",
@@ -49,7 +50,8 @@
           "a4_protocol": "Order of commands before the page. Try the other one if pages stay blank.",
           "a4_width": "Width of one printed row. 1648 is the vendor's value, 1632 and 1680 those of the web tool.",
           "feed_mm": "Paper fed after each page so the end can be torn off; 20 mm brings the last line past the tear bar.",
-          "a4_bands": "How pages longer than 30 mm are sent: one printer job per 30 mm band (the printer stops after one band per job), or all bands in one job."
+          "a4_bands": "How pages longer than 30 mm are sent: in 30 mm bands with one print job each, all bands in one job, or the whole page in one piece.",
+          "a4_feed": "How the paper is fed after a page: with blank rows at the end of the page or with the printer's feed command."
         }
       }
     },
@@ -77,7 +79,8 @@
           "a4_protocol": "Job sequence",
           "a4_width": "Row width (dots)",
           "feed_mm": "Feed after printing (mm)",
-          "a4_bands": "Long pages"
+          "a4_bands": "Long pages",
+          "a4_feed": "Feed method"
         },
         "data_description": {
           "switchbot_entity": "A switch, button or input button that physically presses the printer's power button. Leave empty if you switch the printer on by hand.",
@@ -94,7 +97,8 @@
           "a4_protocol": "Order of commands before the page. Try the other one if pages stay blank.",
           "a4_width": "Width of one printed row. 1648 is the vendor's value, 1632 and 1680 those of the web tool.",
           "feed_mm": "Paper fed after each page so the end can be torn off; 20 mm brings the last line past the tear bar.",
-          "a4_bands": "How pages longer than 30 mm are sent: one printer job per 30 mm band (the printer stops after one band per job), or all bands in one job."
+          "a4_bands": "How pages longer than 30 mm are sent: in 30 mm bands with one print job each, all bands in one job, or the whole page in one piece.",
+          "a4_feed": "How the paper is fed after a page: with blank rows at the end of the page or with the printer's feed command."
         }
       }
     }
@@ -174,7 +178,14 @@
     "a4_bands": {
       "options": {
         "jobs": "One job per band",
-        "stream": "All bands in one job"
+        "stream": "All bands in one job",
+        "single": "Whole page in one piece"
+      }
+    },
+    "a4_feed": {
+      "options": {
+        "rows": "Blank rows",
+        "command": "Feed command"
       }
     }
   },

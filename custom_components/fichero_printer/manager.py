@@ -20,6 +20,7 @@ from .bluez import prefer_le
 from .const import (
     CONF_ADDRESS,
     CONF_A4_BANDS,
+    CONF_A4_FEED,
     CONF_A4_PROTOCOL,
     CONF_A4_WIDTH,
     CONF_CHANNEL,
@@ -146,6 +147,37 @@ def a4_band_ranges(raster: bytes, rows: int, bytes_per_row: int, band: int = A4_
         ranges.append((start, end - start))
         start = end
     return ranges
+
+
+def a4_jobs(raster: bytes, rows: int, bytes_per_row: int, mode: str) -> list[tuple[int, int, bytes]]:
+    """(rows, raster frames, data) of the printer jobs that make up a page.
+
+    "single": the whole page as one raster. "stream": bands back to back in
+    one job. "jobs": each band as a job of its own.
+    """
+    if mode == "single":
+        return [(rows, 1, a4_raster_bands(raster, rows, bytes_per_row, rows))]
+    ranges = a4_band_ranges(raster, rows, bytes_per_row)
+    if mode == "stream":
+        return [(rows, len(ranges), a4_raster_bands(raster, rows, bytes_per_row))]
+    jobs = []
+    for start, count in ranges:
+        part = raster[start * bytes_per_row : (start + count) * bytes_per_row]
+        jobs.append((count, 1, a4_raster_bands(part, count, bytes_per_row, count)))
+    return jobs
+
+
+def _without_notices(reply: bytes) -> bytes:
+    """A reply without the FB xx notices the A4 printer sends while printing."""
+    out = bytearray()
+    index = 0
+    while index < len(reply):
+        if reply[index] == 0xFB:
+            index += 2
+            continue
+        out.append(reply[index])
+        index += 1
+    return bytes(out)
 
 
 def a4_raster_bands(raster: bytes, rows: int, bytes_per_row: int, band: int = A4_BAND_ROWS) -> bytes:
@@ -781,9 +813,9 @@ class FicheroManager:
                     width_px=int(settings[CONF_A4_WIDTH]),
                 )
             )
-            # The printer ignores feed commands in roll mode (the vendor app
-            # sends none either), so the feed to the tear bar is blank rows.
-            feed_rows = max(0, int(settings[CONF_FEED])) * DOTS_PER_MM
+            # Feed to the tear bar as blank rows, unless the printer's feed
+            # command is chosen; _run_a4_job sends that one after the page.
+            feed_rows = self._a4_feed_rows if settings[CONF_A4_FEED] == "rows" else 0
             rasters = []
             for frame in frames:
                 raster = await self.hass.async_add_executor_job(frame_to_raster, frame)
@@ -798,6 +830,11 @@ class FicheroManager:
         finally:
             for peer in peers:
                 peer.resume_after(self.entry.entry_id)
+
+    @property
+    def _a4_feed_rows(self) -> int:
+        """Rows fed after an A4 page so its end can be torn off."""
+        return max(0, int(self.settings[CONF_FEED])) * DOTS_PER_MM
 
     async def _run_a4_job(self, rasters, copies) -> None:
         settings = self.settings
@@ -824,16 +861,14 @@ class FicheroManager:
                 safe = settings[CONF_WRITE_MODE] == "safe"
                 protocol = settings[CONF_A4_PROTOCOL]
                 bytes_per_row = int(settings[CONF_A4_WIDTH]) // 8
-                # A job prints one raster band and stops: send each band as
-                # its own job, or (stream) all bands back to back in one job.
+                feed_command = b""
+                if settings[CONF_A4_FEED] == "command" and (feed := min(0xFFFF, self._a4_feed_rows)):
+                    feed_command = bytes([0x10, 0xFF, 0xF0, feed & 0xFF, feed >> 8])
                 jobs = []
                 for rows, raster in rasters:
-                    if settings[CONF_A4_BANDS] == "stream":
-                        jobs.append((rows, a4_raster_bands(raster, rows, bytes_per_row)))
-                        continue
-                    for start, count in a4_band_ranges(raster, rows, bytes_per_row):
-                        part = raster[start * bytes_per_row : (start + count) * bytes_per_row]
-                        jobs.append((count, a4_raster_bands(part, count, bytes_per_row)))
+                    page_jobs = a4_jobs(raster, rows, bytes_per_row, settings[CONF_A4_BANDS])
+                    last = len(page_jobs) - 1
+                    jobs += [(*job, feed_command if i == last else b"") for i, job in enumerate(page_jobs)]
                 _LOGGER.debug(
                     "A4 job (%s, %s): %d page(s) in %d job(s), %d bytes per row, chunks of %d bytes every %.0f ms%s",
                     protocol, settings[CONF_A4_BANDS], len(rasters), len(jobs), bytes_per_row, chunk,
@@ -844,7 +879,7 @@ class FicheroManager:
                     await self._request(density, 1.5)
                     await asyncio.sleep(0.1)
                 for _ in range(copies):
-                    for rows, payload in jobs:
+                    for rows, frame_count, payload, after in jobs:
                         self._overrun = False
                         if protocol == "app":
                             # Vendor app, roll paper: enable, wake-up, paper type 01.
@@ -865,8 +900,8 @@ class FicheroManager:
                         self._response.clear()
                         await self._send_chunked(payload, chunk, delay, safe)
                         _LOGGER.debug(
-                            "Sent %d rows in %d bands (%d bytes) in %.1f s",
-                            rows, -(-rows // A4_BAND_ROWS), len(payload),
+                            "Sent %d rows in %d raster(s) (%d bytes) in %.1f s",
+                            rows, frame_count, len(payload),
                             asyncio.get_running_loop().time() - started,
                         )
                         if self._overrun:
@@ -879,8 +914,19 @@ class FicheroManager:
                             await asyncio.wait_for(self._response.wait(), 0.5)
                         except TimeoutError:
                             pass
-                        reply = await self._send(bytes([0x10, 0xFF, 0xFE, 0x45]), True, 120)
-                        _LOGGER.debug("Stop reply: %s", reply.hex(" "))
+                        if after:
+                            await self._send(after)
+                            await asyncio.sleep(0.3)
+                        # The data may still be on its way: allow for a slow link.
+                        reply = await self._stop_a4_job(120 + len(payload) / 2000)
+                        _LOGGER.debug(
+                            "Stop reply: %s after %.1f s",
+                            reply.hex(" "), asyncio.get_running_loop().time() - started,
+                        )
+                        if self._overrun:
+                            raise HomeAssistantError(
+                                "The printer discarded data: Bluetooth was too fast, raise the transfer pause"
+                            )
                         self._check_stop_reply(reply)
                 self._set_status("connected")
                 await self._read_printer_state()
@@ -889,6 +935,24 @@ class FicheroManager:
                 raise
             finally:
                 self._log_notifications = False
+
+    async def _stop_a4_job(self, timeout: float) -> bytes:
+        """End the job and wait until the printer reports it printed.
+
+        While it prints, the printer also sends FB 00 / FB 03 notices. Those
+        are not the answer to the stop command.
+        """
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        reply = _without_notices(await self._send(bytes([0x10, 0xFF, 0xFE, 0x45]), True, timeout))
+        while not reply:
+            self._response.clear()
+            try:
+                await asyncio.wait_for(self._response.wait(), max(0.05, deadline - loop.time()))
+            except TimeoutError as err:
+                raise PrinterNoReply("Printer did not confirm the end of the page") from err
+            reply = _without_notices(bytes(self._buffer))
+        return reply
 
     @staticmethod
     def _check_stop_reply(reply: bytes) -> None:

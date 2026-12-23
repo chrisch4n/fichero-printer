@@ -32,7 +32,8 @@
           "a4_protocol": "Befehlsfolge",
           "a4_width": "Zeilenbreite (Punkte)",
           "feed_mm": "Vorschub nach dem Druck (mm)",
-          "a4_bands": "Lange Seiten"
+          "a4_bands": "Lange Seiten",
+          "a4_feed": "Art des Vorschubs"
         },
         "data_description": {
           "switchbot_entity": "Ein Schalter, Button oder Tasten-Helfer, der die Einschalttaste des Druckers physisch drückt. Leer lassen, wenn du den Drucker von Hand einschaltest.",
@@ -49,7 +50,8 @@
           "a4_protocol": "Reihenfolge der Befehle vor der Seite. Die andere ausprobieren, wenn Seiten leer bleiben.",
           "a4_width": "Breite einer gedruckten Zeile. 1648 ist der Wert des Herstellers, 1632 und 1680 die des Web-Tools.",
           "feed_mm": "Papier, das nach jeder Seite nachgeschoben wird, damit sich das Ende abreißen lässt; 20 mm bringen die letzte Zeile über die Abrisskante.",
-          "a4_bands": "Wie Seiten über 30 mm gesendet werden: ein Druckauftrag je 30-mm-Streifen (der Drucker stoppt nach einem Streifen pro Auftrag) oder alle Streifen in einem Auftrag."
+          "a4_bands": "Wie Seiten über 30 mm gesendet werden: in 30-mm-Streifen mit je einem Druckauftrag, alle Streifen in einem Auftrag oder die ganze Seite in einem Stück.",
+          "a4_feed": "Wie das Papier nach einer Seite nachgeschoben wird: mit leeren Zeilen am Seitenende oder mit dem Vorschub-Befehl des Druckers."
         }
       }
     },
@@ -77,7 +79,8 @@
           "a4_protocol": "Befehlsfolge",
           "a4_width": "Zeilenbreite (Punkte)",
           "feed_mm": "Vorschub nach dem Druck (mm)",
-          "a4_bands": "Lange Seiten"
+          "a4_bands": "Lange Seiten",
+          "a4_feed": "Art des Vorschubs"
         },
         "data_description": {
           "switchbot_entity": "Ein Schalter, Button oder Tasten-Helfer, der die Einschalttaste des Druckers physisch drückt. Leer lassen, wenn du den Drucker von Hand einschaltest.",
@@ -94,7 +97,8 @@
           "a4_protocol": "Reihenfolge der Befehle vor der Seite. Die andere ausprobieren, wenn Seiten leer bleiben.",
           "a4_width": "Breite einer gedruckten Zeile. 1648 ist der Wert des Herstellers, 1632 und 1680 die des Web-Tools.",
           "feed_mm": "Papier, das nach jeder Seite nachgeschoben wird, damit sich das Ende abreißen lässt; 20 mm bringen die letzte Zeile über die Abrisskante.",
-          "a4_bands": "Wie Seiten über 30 mm gesendet werden: ein Druckauftrag je 30-mm-Streifen (der Drucker stoppt nach einem Streifen pro Auftrag) oder alle Streifen in einem Auftrag."
+          "a4_bands": "Wie Seiten über 30 mm gesendet werden: in 30-mm-Streifen mit je einem Druckauftrag, alle Streifen in einem Auftrag oder die ganze Seite in einem Stück.",
+          "a4_feed": "Wie das Papier nach einer Seite nachgeschoben wird: mit leeren Zeilen am Seitenende oder mit dem Vorschub-Befehl des Druckers."
         }
       }
     }
@@ -174,7 +178,14 @@
     "a4_bands": {
       "options": {
         "jobs": "Ein Auftrag je Streifen",
-        "stream": "Alle Streifen in einem Auftrag"
+        "stream": "Alle Streifen in einem Auftrag",
+        "single": "Ganze Seite in einem Stück"
+      }
+    },
+    "a4_feed": {
+      "options": {
+        "rows": "Leere Zeilen",
+        "command": "Vorschub-Befehl"
       }
     }
   },

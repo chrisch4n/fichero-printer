@@ -2,7 +2,7 @@
 
 DOMAIN = "fichero_printer"
 PLATFORMS = ["binary_sensor", "button", "number", "select", "sensor"]
-VERSION = "0.5.9"
+VERSION = "0.5.10"
 
 CONF_ADDRESS = "address"
 CONF_SWITCHBOT_ENTITY = "switchbot_entity"
@@ -20,6 +20,7 @@ CONF_A4_PROTOCOL = "a4_protocol"
 CONF_A4_WIDTH = "a4_width"
 CONF_WRITE_MODE = "write_mode"
 CONF_A4_BANDS = "a4_bands"
+CONF_A4_FEED = "a4_feed"
 CONF_FEED = "feed_mm"
 
 MODEL_D11S = "d11s"
@@ -54,7 +55,11 @@ A4_PROTOCOLS = ("app", "web")
 WRITE_MODES = ("fast", "safe")
 # How A4 pages longer than one raster band are sent: each band as its own
 # job (waiting for the printer between bands) or all bands in one job.
-A4_BAND_MODES = ("jobs", "stream")
+# "single" sends the whole page as one raster.
+A4_BAND_MODES = ("jobs", "stream", "single")
+# How the paper is fed after a page: blank rows in the raster, or the
+# printer's feed command.
+A4_FEED_MODES = ("rows", "command")
 # Blank paper added after an A4 print: the tear bar sits 20 mm past the heater line.
 DEFAULT_FEED = 20
 MAX_FEED = 60

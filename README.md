@@ -355,6 +355,8 @@ In Home Assistant, go to **Settings → Devices & services → Add integration**
 All of these except the name and address can be changed later with
 **Configure** on the integration. **Disconnect** closes the Bluetooth session and
 stops automatic reconnects until the next connect or print request.
+The printer stays on. The power button next to it in the card switches the printer
+off, after a second tap to confirm.
 
 Add the **Fichero Label Printer** card from the dashboard card picker. With one
 printer it discovers the status entity automatically. With multiple printers,

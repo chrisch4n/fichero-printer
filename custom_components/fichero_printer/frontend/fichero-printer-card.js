@@ -3,6 +3,9 @@ const STRINGS = {
     title: "Label printer",
     connect: "Connect",
     disconnect: "Disconnect",
+    powerOff: "Switch off",
+    powerOffConfirm: "Really off?",
+    powerOffDone: "The printer switches off in about 2 minutes",
     placeholder: "Text for your label, e.g. [mdi:fridge] Milk",
     labels: "Labels",
     multiline: "Multiline",
@@ -74,6 +77,9 @@ const STRINGS = {
     title: "Etikettendrucker",
     connect: "Verbinden",
     disconnect: "Trennen",
+    powerOff: "Ausschalten",
+    powerOffConfirm: "Wirklich aus?",
+    powerOffDone: "Der Drucker geht in etwa 2 Minuten aus",
     placeholder: "Text für dein Etikett, z. B. [mdi:fridge] Milch",
     labels: "Anzahl",
     multiline: "Mehrzeilig",
@@ -164,6 +170,9 @@ const A4_IMAGE_MAX_HEIGHT = 3200;
 // Home Assistant's websocket takes messages up to 4 MB, base64 adds a third.
 const PDF_MAX_BYTES = 2.8 * 1024 * 1024;
 const A4_FONT_SIZES = [10, 12, 14, 18, 24];
+// Switching off takes a second tap within this time; a double tap is no answer.
+const CONFIRM_MS = 4000;
+const DOUBLE_TAP_MS = 400;
 
 const INSERTS = [
   { key: "image", icon: "mdi:image-outline" },
@@ -208,6 +217,8 @@ const ERRORS_DE = [
   [/^The document is too long for one print$/, "Das Dokument ist zu lang für einen Druck"],
   [/^The image is too tall to print$/, "Das Bild ist zu hoch zum Drucken"],
   [/^Printer stopped: (.+)$/, "Drucker hat abgebrochen: $1"],
+  [/^The printer is already off or out of reach$/, "Der Drucker ist schon aus oder außer Reichweite"],
+  [/^The printer did not accept the shorter switch-off time$/, "Der Drucker hat das Ausschalten nicht angenommen"],
   [/^Font size must be between (\d+) and (\d+) pt$/, "Schriftgröße zwischen $1 und $2 pt"],
 ];
 
@@ -261,6 +272,8 @@ class FicheroPrinterCard extends HTMLElement {
     this._pdf = null; // { data, name, pages }
     this._todo = null; // { entity, completed }
     this._busy = false;
+    this._confirmSince = null; // first tap on "Switch off"
+    this._confirmTimer = null;
     this._hiddenFavorites = new Set();
     this._previewTimer = null;
     this._previewSeq = 0;
@@ -368,6 +381,34 @@ class FicheroPrinterCard extends HTMLElement {
     return match?.entity_id;
   }
 
+  // The "Switch off" button entity of the same printer, unless it is disabled.
+  _powerOffEntity() {
+    const entities = this._hass?.entities || {};
+    const device = entities[this._entityId]?.device_id;
+    if (!device) return undefined;
+    return Object.values(entities).find((entry) => entry.device_id === device
+      && entry.entity_id.startsWith("button.") && entry.translation_key === "power_off")?.entity_id;
+  }
+
+  _endConfirm() {
+    clearTimeout(this._confirmTimer);
+    this._confirmSince = null;
+  }
+
+  async _powerOffTapped() {
+    const entityId = this._powerOffEntity();
+    if (!entityId) return;
+    if (this._confirmSince === null) {
+      this._confirmSince = Date.now();
+      this._confirmTimer = setTimeout(() => { this._endConfirm(); this._update(); }, CONFIRM_MS);
+      this._update();
+      return;
+    }
+    if (Date.now() - this._confirmSince < DOUBLE_TAP_MS) return;
+    this._endConfirm();
+    if (await this._run("button", "press", { entity_id: entityId })) this._notify(this._t.powerOffDone);
+  }
+
   async _setLabelLength(mm) {
     const entityId = this._labelLengthEntity();
     if (!entityId) return;
@@ -393,12 +434,14 @@ class FicheroPrinterCard extends HTMLElement {
   async _call(service, data = {}) {
     const state = this._state;
     if (!state) return false;
+    return this._run("fichero_printer", service, { config_entry_id: state.attributes.config_entry_id, ...data });
+  }
+
+  async _run(domain, service, data) {
     this._busy = true;
     this._update();
     try {
-      await this._hass.callService("fichero_printer", service, {
-        config_entry_id: state.attributes.config_entry_id, ...data,
-      });
+      await this._hass.callService(domain, service, data);
       return true;
     } catch (error) {
       this._notify(translateError(error?.message || String(error), language(this._hass)));
@@ -433,6 +476,11 @@ class FicheroPrinterCard extends HTMLElement {
         button ha-icon { --mdc-icon-size: 18px; }
         button.primary { color: var(--text-primary-color, #fff); background: var(--primary-color); padding: 10px 18px; }
         button.ghost { background: transparent; border: 1px solid var(--divider-color); }
+        .power { display: flex; align-items: center; gap: 8px; flex: none; }
+        #powerOff { padding: 8px 10px; }
+        #powerOff.confirm { padding: 8px 14px; }
+        button.off { color: var(--error-color, #db4437); border-color: color-mix(in srgb, var(--error-color, #db4437) 50%, transparent); }
+        button.off.confirm { color: #fff; background: var(--error-color, #db4437); }
         button:disabled { opacity: .55; cursor: wait; }
         .error { padding: 10px 12px; color: var(--error-color, #db4437); border-radius: 10px;
           background: color-mix(in srgb, var(--error-color, #db4437) 10%, transparent); }
@@ -516,7 +564,10 @@ class FicheroPrinterCard extends HTMLElement {
             <div><h2 id="title"></h2><div class="status"><span class="dot"></span><span id="state"></span>
               <span class="battery" id="battery" hidden><ha-icon id="batteryIcon"></ha-icon><span id="batteryText"></span></span></div></div>
           </div>
-          <button id="connection" class="ghost"></button>
+          <div class="power">
+            <button id="connection" class="ghost"></button>
+            <button id="powerOff" class="ghost off" hidden><ha-icon icon="mdi:power"></ha-icon><span id="powerOffText" hidden></span></button>
+          </div>
         </div>
         <div class="error" id="error" hidden></div>
         <div class="preview">
@@ -637,6 +688,7 @@ class FicheroPrinterCard extends HTMLElement {
     $("minus").onclick = () => { this._copies = Math.max(1, this._copies - 1); this._update(); };
     $("plus").onclick = () => { this._copies = Math.min(100, this._copies + 1); this._update(); };
     $("connection").onclick = () => this._call(this._state?.attributes.connected ? "disconnect" : "connect");
+    $("powerOff").onclick = () => this._powerOffTapped();
     $("print").onclick = () => this._print(this._text, true);
     $("file").addEventListener("change", (event) => this._loadPicture(event.target.files?.[0]));
     $("dither").addEventListener("change", (event) => { this._dither = event.target.checked; this._schedulePreview(0); });
@@ -927,6 +979,17 @@ class FicheroPrinterCard extends HTMLElement {
     dot.classList.toggle("busy", busyState);
     const connection = $("connection");
     connection.textContent = connected ? t.disconnect : t.connect;
+    const powerOff = $("powerOff");
+    powerOff.hidden = !connected || !this._powerOffEntity();
+    if (powerOff.hidden && this._confirmSince !== null) this._endConfirm();
+    const confirming = this._confirmSince !== null;
+    // The question takes the room of both buttons.
+    connection.hidden = confirming;
+    powerOff.classList.toggle("confirm", confirming);
+    $("powerOffText").hidden = !confirming;
+    $("powerOffText").textContent = t.powerOffConfirm;
+    powerOff.title = t.powerOff;
+    powerOff.setAttribute("aria-label", confirming ? t.powerOffConfirm : t.powerOff);
     // Battery level of the last reading (printers report it while connected).
     const battery = state.attributes.battery;
     $("battery").hidden = battery === null || battery === undefined;
@@ -1059,7 +1122,7 @@ class FicheroPrinterCard extends HTMLElement {
       $("removeTodo").setAttribute("aria-label", t.removeTodo);
     }
     const disabled = this._busy;
-    for (const id of ["connection", "print", "favorite"]) $(id).disabled = disabled;
+    for (const id of ["connection", "powerOff", "print", "favorite"]) $(id).disabled = disabled;
 
     // Favorites: re-render only when the list changes.
     const stored = Array.isArray(state.attributes.favorites) ? state.attributes.favorites : [];

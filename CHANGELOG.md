@@ -3,6 +3,13 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.9.0 – 2026-12-25
+
+### Added
+- The card has a button to switch the printer off, next to "Disconnect". It
+  asks for a second tap. It is hidden while there is no connection and if the
+  "Switch off" button entity is disabled.
+
 ## 0.8.0 – 2026-12-25
 
 ### Added

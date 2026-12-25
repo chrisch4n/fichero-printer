@@ -1159,3 +1159,53 @@ def test_failed_idle_switch_off_keeps_the_connection(manager_module, session):
         assert manager.connected and manager._last_used >= now
 
     asyncio.run(run())
+
+
+SLOTS = (
+    "FICHERO_test - AA:BB:CC:DD:EE:FF: Failed to connect after 10 attempt(s): No backend with an "
+    "available connection slot that can reach address AA:BB:CC:DD:EE:FF was found"
+)
+
+
+@pytest.mark.parametrize("age, after_switch_off, connects", [
+    (1, False, True), (165, False, False), (30, True, False),
+])
+def test_connect_ignores_old_advertisements(manager_module, session, monkeypatch, age, after_switch_off, connects):
+    manager, target = session
+    manager.entry.data = {"address": target.address}
+    monkeypatch.setattr(manager_module, "MANUAL_POWER_TIMEOUT", 0.01)
+    manager_module.establish_connection = AsyncMock(return_value=client())
+    manager_module.bluetooth.async_discovered_service_info = Mock(return_value=[])
+    manager_module.bluetooth.async_scanner_count = Mock(return_value=1)
+
+    async def run():
+        now = asyncio.get_running_loop().time()
+        manager_module.bluetooth.async_last_service_info = Mock(
+            return_value=SimpleNamespace(time=now - age)
+        )
+        if after_switch_off:
+            manager._stale_before = now - age + 1
+        await manager.async_connect()
+
+    if connects:
+        asyncio.run(run())
+        assert manager.connected
+    else:
+        with pytest.raises(manager_module.HomeAssistantError, match="is it switched on"):
+            asyncio.run(run())
+        manager_module.establish_connection.assert_not_awaited()
+
+
+@pytest.mark.parametrize("message, shown", [
+    (SLOTS, "Could not connect to the printer: Printer not found - is it switched on?"),
+    ("something else", "Could not connect to the printer: something else"),
+])
+def test_unreachable_printer_is_reported_in_plain_words(manager_module, session, message, shown):
+    manager, target = session
+    manager.entry.data = {"address": target.address}
+    manager_module.bluetooth.async_last_service_info = Mock(return_value=None)
+    manager_module.establish_connection = AsyncMock(side_effect=manager_module.BleakError(message))
+    with pytest.raises(manager_module.HomeAssistantError) as raised:
+        asyncio.run(manager.async_connect())
+    assert str(raised.value) == shown
+    assert "10 attempt" not in manager.last_error

@@ -11,7 +11,11 @@ import logging
 
 from bleak import BleakClient
 from bleak.exc import BleakCharacteristicNotFoundError, BleakDBusError, BleakError
-from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
+from bleak_retry_connector import (
+    BleakClientWithServiceCache,
+    BleakNotFoundError,
+    establish_connection,
+)
 
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
@@ -361,8 +365,8 @@ class FicheroManager:
                     if self._off_since is not None:
                         self._check_switched_off()
                     target = None
-                    if not self._hold and not self._paused_for and self._seen_again():
-                        target = self._visible_printer()
+                    if not self._hold and not self._paused_for:
+                        target = self._reachable_printer()
 
                     if target is not None:
                         async with self._operation_lock:
@@ -371,7 +375,11 @@ class FicheroManager:
                                     await self._connect_to_printer(target)
                                 except Exception as err:
                                     self.client = None
-                                    self._set_status("disconnected", str(err))
+                                    # A printer switched off meanwhile is no error.
+                                    self._set_status(
+                                        "disconnected",
+                                        None if self._is_unreachable(err) else str(err),
+                                    )
                                     _LOGGER.debug(
                                         "Background printer connection failed: %s",
                                         err,
@@ -493,7 +501,15 @@ class FicheroManager:
                                 "Printer not found - is it switched on?"
                             ) from err
                         raise
-                    await self._connect_to_printer(target)
+                    try:
+                        await self._connect_to_printer(target)
+                    except Exception as err:
+                        if not self._is_unreachable(err):
+                            raise
+                        _LOGGER.debug("Printer not reachable: %s", err)
+                        raise HomeAssistantError(
+                            "Printer not found - is it switched on?"
+                        ) from err
             except Exception as err:
                 self._set_status("disconnected", str(err))
                 raise HomeAssistantError(f"Could not connect to the printer: {err}") from err
@@ -601,7 +617,7 @@ class FicheroManager:
             await request_scan(self.hass)
         deadline = asyncio.get_running_loop().time() + timeout
         while asyncio.get_running_loop().time() < deadline:
-            if device := self._visible_printer():
+            if device := self._reachable_printer():
                 return device
             await asyncio.sleep(0.5)
 
@@ -626,6 +642,27 @@ class FicheroManager:
         raise HomeAssistantError(
             f"No connectable Fichero printer advertisement found for {target} "
             f"({detail})"
+        )
+
+    def _reachable_printer(self):
+        """Return the printer if it advertises now.
+
+        Home Assistant lists a device for minutes after its last advertisement.
+        Connecting to one that was switched off takes a minute to fail.
+        """
+        if not self._seen_again():
+            return None
+        seen = self._last_seen()
+        if seen is not None and asyncio.get_running_loop().time() - seen >= OFF_SILENCE:
+            return None
+        return self._visible_printer()
+
+    @staticmethod
+    def _is_unreachable(err: BaseException) -> bool:
+        """True when no adapter or proxy can reach the printer."""
+        return isinstance(err, BleakNotFoundError) or any(
+            reason in str(err)
+            for reason in ("No backend with an available connection slot", "no longer reachable")
         )
 
     def _visible_printer(self):
@@ -1213,7 +1250,7 @@ class FicheroManager:
             if only_when_idle and (not self.connected or not self._idle_too_long()):
                 return
             if not self.connected:
-                target = self._visible_printer() if self._off_since is None and self._seen_again() else None
+                target = self._reachable_printer() if self._off_since is None else None
                 if target is None:
                     raise HomeAssistantError("The printer is already off or out of reach")
                 await self._connect_to_printer(target)

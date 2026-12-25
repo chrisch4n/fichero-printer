@@ -3,6 +3,13 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.9.1 – 2026-12-25
+
+### Fixed
+- "Connect" on a printer that was just switched off tried for a minute and then
+  showed the Bluetooth library's error text. It now waits up to 15 s for the
+  printer to appear and then asks whether it is switched on.
+
 ## 0.9.0 – 2026-12-25
 
 ### Added

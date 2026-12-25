@@ -207,6 +207,9 @@
       },
       "test_print": {
         "name": "Test print"
+      },
+      "power_off": {
+        "name": "Switch off"
       }
     },
     "number": {

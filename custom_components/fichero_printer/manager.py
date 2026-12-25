@@ -55,6 +55,12 @@ MANUAL_POWER_TIMEOUT = 15
 # after connecting lost the first rows or came out blank. Packets are not
 # confirmed, and a new link still negotiates its timing for some seconds.
 LABEL_LINK_AGE = 6
+# Switching off: the printer has no such command, only an idle time in minutes.
+# It counts as off after a minute without advertisements, and as still on (it
+# may not switch off while charging) when it advertises after four minutes.
+SHORTEST_AUTO_OFF = b"\x00\x01"
+OFF_SILENCE = 60
+OFF_TIMEOUT = 240
 # How often battery and paper are read while connected and idle (seconds).
 STATE_POLL_INTERVAL = 60
 NAME_PREFIXES = ("FICHERO", "D11s_")
@@ -230,6 +236,12 @@ class FicheroManager:
         self._mtu: int | None = None
         self._paused_for: set[str] = set()
         self._connected_at: float | None = None
+        # The printer's own idle time while a shorter one switches it off;
+        # kept across restarts and written back on the next connection.
+        self._auto_off: bytes | None = None
+        self._off_since: float | None = None
+        # Advertisements up to this moment are from before switching off.
+        self._stale_before: float | None = None
 
     @property
     def settings(self) -> dict:
@@ -290,7 +302,11 @@ class FicheroManager:
 
                     # Only try to connect when the printer is already
                     # advertising. Never press the SwitchBot from the monitor.
-                    target = None if self._hold or self._paused_for else self._visible_printer()
+                    if self._off_since is not None:
+                        self._check_switched_off()
+                    target = None
+                    if not self._hold and not self._paused_for and self._seen_again():
+                        target = self._visible_printer()
 
                     if target is not None:
                         async with self._operation_lock:
@@ -330,9 +346,15 @@ class FicheroManager:
             self.last_print = datetime.fromisoformat(data["last_print"])
         except (KeyError, TypeError, ValueError):
             self.last_print = None
+        try:
+            self._auto_off = bytes.fromhex(data["auto_off"])
+        except (KeyError, TypeError, ValueError):
+            self._auto_off = None
 
     def _stored_data(self) -> dict:
         data: dict = {"favorites": self.favorites}
+        if self._auto_off is not None:
+            data["auto_off"] = self._auto_off.hex()
         if self.last_print is not None:
             data["last_print"] = self.last_print.isoformat()
         return data
@@ -459,7 +481,9 @@ class FicheroManager:
                 self._set_status("connected")
                 _LOGGER.debug("Fichero printer connected: %s", device)
                 self._remember_address(device.address)
+                self._off_since = self._stale_before = None
                 await self._read_printer_state()
+                await self._restore_auto_off()
                 return
             except (BleakError, KeyError) as err:
                 if any(reason in str(err) for reason in (
@@ -1086,6 +1110,93 @@ class FicheroManager:
             except Exception:
                 self._set_status("disconnected")
                 raise
+
+    async def _read_auto_off(self) -> bytes | None:
+        """The printer's idle time as the two bytes it takes back, or None."""
+        reply = _without_notices(await self._request(bytes([0x10, 0xFF, 0x13])))
+        return reply if len(reply) == 2 else None
+
+    async def _write_auto_off(self, value: bytes) -> bool:
+        await self._request(bytes([0x10, 0xFF, 0x12]) + value)
+        return await self._read_auto_off() == value
+
+    async def _restore_auto_off(self) -> None:
+        """Write back the idle time that async_power_off shortened."""
+        if self._auto_off is None:
+            return
+        try:
+            if not await self._write_auto_off(self._auto_off):
+                _LOGGER.warning("The printer did not take back its automatic switch-off time")
+                return
+        except Exception as err:  # noqa: BLE001 - tried again on the next connection
+            _LOGGER.debug("Restoring the automatic switch-off time failed: %s", err)
+            return
+        self._auto_off = None
+        await self._store.async_save(self._stored_data())
+
+    async def async_power_off(self) -> None:
+        """Let the printer switch itself off after a minute.
+
+        There is no command to switch it off at once. Its idle time is set to
+        one minute and the link is closed, because reading the state every
+        minute keeps it awake. The next connection restores the idle time.
+        """
+        async with self._job_lock, self._operation_lock:
+            if not self.connected:
+                target = self._visible_printer() if self._off_since is None and self._seen_again() else None
+                if target is None:
+                    raise HomeAssistantError("The printer is already off or out of reach")
+                await self._connect_to_printer(target)
+            current = await self._read_auto_off()
+            if current is None:
+                raise HomeAssistantError("The printer did not report its automatic switch-off time")
+            if current != SHORTEST_AUTO_OFF:
+                self._auto_off = current
+                # Saved first, so a restart in between cannot lose it.
+                await self._store.async_save(self._stored_data())
+                if not await self._write_auto_off(SHORTEST_AUTO_OFF):
+                    await self._restore_auto_off()
+                    raise HomeAssistantError("The printer did not accept the shorter switch-off time")
+            self._hold = True
+            self._off_since = asyncio.get_running_loop().time()
+            client, self.client = self.client, None
+            try:
+                await client.disconnect()
+            finally:
+                self._set_status("disconnected")
+
+    def _last_seen(self) -> float | None:
+        """When the printer last advertised, on the event loop's clock."""
+        address = self.entry.data.get(CONF_ADDRESS)
+        if not address:
+            return None
+        info = bluetooth.async_last_service_info(self.hass, address, connectable=True)
+        return info.time if info is not None else None
+
+    def _check_switched_off(self) -> None:
+        """Resume automatic connections once the printer is off, or stayed on."""
+        now = asyncio.get_running_loop().time()
+        waited = now - self._off_since
+        seen = self._last_seen()
+        if waited >= OFF_SILENCE and (seen is None or now - seen >= OFF_SILENCE):
+            _LOGGER.debug("Printer is off after %.0f s", waited)
+            self._stale_before = now
+        elif waited >= OFF_TIMEOUT:
+            _LOGGER.warning("The printer did not switch off, connecting again")
+        else:
+            return
+        self._off_since = None
+        self._hold = False
+
+    def _seen_again(self) -> bool:
+        """False while only advertisements from before switching off are known."""
+        if self._stale_before is None:
+            return True
+        seen = self._last_seen()
+        if seen is None or seen <= self._stale_before:
+            return False
+        self._stale_before = None
+        return True
 
     async def async_test_print(self) -> None:
         """Print a short sample with an icon, umlauts and the time."""

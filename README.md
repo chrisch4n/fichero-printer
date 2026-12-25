@@ -261,6 +261,12 @@ prints one sample with the current settings. The **Last print** sensor holds
 the time of the last finished print and keeps it across restarts. The buttons
 connect first when needed.
 
+**Switch off** lets the printer switch itself off: there is no command to do it
+at once, so its idle time is set to one minute and the Bluetooth connection is
+closed. The previous idle time is restored on the next connection. Switch the
+printer on by hand and it connects again. If it stays on, for example while
+charging, it is connected again after four minutes.
+
 ### Blank labels
 
 If the printer keeps feeding blank labels (it lost the gap between labels, for

@@ -979,3 +979,87 @@ def test_label_waits_for_a_new_link_to_settle(manager_module, session, monkeypat
     else:
         assert not long
     assert manager.last_print is not None
+
+
+def _auto_off_printer(manager, sent, minutes=b"\x00\x14", stubborn=False):
+    state = {"value": minutes}
+
+    async def write(_uuid, data, response=False):
+        data = bytes(data)
+        sent.append(data)
+        if data == b"\x10\xff\x13":
+            manager._on_notify(None, bytearray(state["value"]))
+        elif data[:3] == b"\x10\xff\x12":
+            if not stubborn:
+                state["value"] = data[3:]
+            manager._on_notify(None, bytearray(b"OK"))
+
+    manager._store.async_save = AsyncMock()
+    manager._read_printer_state = AsyncMock()
+    return SimpleNamespace(
+        is_connected=True, write_gatt_char=write, disconnect=AsyncMock(), start_notify=AsyncMock(),
+        clear_cache=AsyncMock(), services=SimpleNamespace(get_characteristic=Mock(return_value=object())),
+    ), state
+
+
+def test_power_off_shortens_the_idle_time_and_the_next_link_restores_it(manager_module, session):
+    manager, target = session
+    sent = []
+    connection, state = _auto_off_printer(manager, sent)
+    manager.client = connection
+    asyncio.run(manager.async_power_off())
+    assert state["value"] == b"\x00\x01"
+    connection.disconnect.assert_awaited_once()
+    assert not manager.connected and manager._hold and manager._off_since is not None
+    # The old value is stored before the printer is changed, and survives a restart.
+    assert manager._stored_data()["auto_off"] == "0014"
+    stored = manager._stored_data()
+    manager._auto_off = None
+    manager._store.async_load = AsyncMock(return_value=stored)
+    asyncio.run(manager.async_load())
+
+    manager_module.establish_connection = AsyncMock(return_value=connection)
+    asyncio.run(manager._connect_to_printer(target))
+    assert state["value"] == b"\x00\x14"
+    assert manager._off_since is None and "auto_off" not in manager._stored_data()
+
+
+def test_power_off_failures_change_nothing(manager_module, session):
+    manager, _ = session
+    manager.client, state = _auto_off_printer(manager, [], stubborn=True)
+    with pytest.raises(manager_module.HomeAssistantError, match="did not accept"):
+        asyncio.run(manager.async_power_off())
+    assert manager.connected and not manager._hold and manager._auto_off is None
+
+    manager.client = None
+    manager._visible_printer = Mock(return_value=None)
+    with pytest.raises(manager_module.HomeAssistantError, match="already off"):
+        asyncio.run(manager.async_power_off())
+
+
+def test_reconnects_only_after_the_printer_was_off(manager_module, session):
+    manager, _ = session
+    manager.entry.data = {"address": "AA:BB:CC:DD:EE:FF"}
+
+    async def run():
+        now = asyncio.get_running_loop().time()
+        advert = SimpleNamespace(time=now)
+        manager_module.bluetooth.async_last_service_info = Mock(return_value=advert)
+        manager._hold = True
+        # Still advertising after 70 s: keep waiting.
+        manager._off_since = now - 70
+        manager._check_switched_off()
+        assert manager._hold
+        # Silent for more than a minute: off. The old advertisement does not count.
+        advert.time = now - 65
+        manager._check_switched_off()
+        assert not manager._hold and manager._off_since is None and not manager._seen_again()
+        # Switched on by hand.
+        advert.time = asyncio.get_running_loop().time() + 1
+        assert manager._seen_again()
+        # Never went silent (charging): connect again, which restores the idle time.
+        manager._hold, manager._off_since = True, now - 300
+        manager._check_switched_off()
+        assert not manager._hold and manager._seen_again()
+
+    asyncio.run(run())

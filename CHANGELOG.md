@@ -3,6 +3,13 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.7.0 – 2026-12-25
+
+### Added
+- Button "Switch off". The printers have no command for it, so their idle time
+  is set to one minute and the connection is closed; the printer then switches
+  itself off. The next connection restores the idle time.
+
 ## 0.6.3 – 2026-12-25
 
 ### Changed

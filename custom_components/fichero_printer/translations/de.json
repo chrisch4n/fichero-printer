@@ -207,6 +207,9 @@
       },
       "test_print": {
         "name": "Testdruck"
+      },
+      "power_off": {
+        "name": "Ausschalten"
       }
     },
     "number": {

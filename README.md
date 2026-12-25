@@ -193,7 +193,7 @@ In the card, **Wi-Fi** opens a small form (network name, password, security,
 hidden network) that inserts a ready QR code, optionally with the name and
 password printed beside it. Network names reported by the Companion app's
 Wi-Fi sensors are suggested. In actions, set `wifi_ssid` (and
-`wifi_password`, `wifi_security`: `WPA`, `WEP` or `nopass`, `wifi_hidden`)
+`wifi_password`, `wifi_security`: `wpa`, `wep` or `nopass`, `wifi_hidden`)
 to add the code left of the text:
 
 ```yaml

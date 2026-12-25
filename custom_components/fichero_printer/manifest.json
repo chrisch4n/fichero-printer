@@ -1,6 +1,9 @@
 {
   "domain": "fichero_printer",
   "name": "Fichero Label Printer",
+  "categories": [
+    "computers_network.printers"
+  ],
   "codeowners": [
     "@jonathan-shc"
   ],
@@ -21,5 +24,5 @@
     "dbus-fast>=2.0.0;sys_platform=='linux'",
     "segno>=1.5.2"
   ],
-  "version": "0.6.2"
+  "version": "0.6.3"
 }

@@ -46,11 +46,11 @@ from .render import (
     ALIGNMENTS,
     DOTS_PER_MM,
     MAX_TEXT_LENGTH,
-    WIFI_SECURITY,
     VERTICAL_ALIGNMENTS,
     render_icon_png,
     render_preview_png,
     search_icons,
+    wifi_security,
     wifi_token,
 )
 from .settings import entry_settings, printer_model
@@ -84,7 +84,7 @@ SERVICE_PRINT_SCHEMA = SERVICE_ENTRY_SCHEMA.extend(
         vol.Optional("valign"): vol.In(VERTICAL_ALIGNMENTS),
         vol.Optional("wifi_ssid"): cv.string,
         vol.Optional("wifi_password", default=""): cv.string,
-        vol.Optional("wifi_security", default="WPA"): vol.In(WIFI_SECURITY),
+        vol.Optional("wifi_security", default="WPA"): wifi_security,
         vol.Optional("wifi_hidden", default=False): cv.boolean,
     }
 )

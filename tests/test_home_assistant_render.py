@@ -282,7 +282,7 @@ def test_icon_preview_is_a_png():
     "args, payload",
     [
         (("Gast", "geheim123"), "WIFI:T:WPA;S:Gast;P:geheim123;;"),
-        (("My;Net", 'p]a\\ss;w:o,rd"'), 'WIFI:T:WPA;S:My\;Net;P:p]a\\\\ss\;w\\:o\\,rd\\";;'),
+        (("My;Net", 'p]a\\ss;w:o,rd"'), 'WIFI:T:WPA;S:My\\;Net;P:p]a\\\\ss\\;w\\:o\\,rd\\";;'),
         (("Offen", "ignored", "nopass"), "WIFI:T:nopass;S:Offen;;"),
         (("Versteckt", "x", "WPA", True), "WIFI:T:WPA;S:Versteckt;P:x;H:true;;"),
     ],
@@ -328,3 +328,12 @@ def test_vertical_alignment_moves_small_text():
 def test_unknown_alignment_is_rejected():
     with pytest.raises(ValueError):
         render.render_label("x", 240, align="justify")
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [("wpa", "WPA"), ("WPA", "WPA"), ("wep", "WEP"), ("nopass", "nopass")]
+)
+def test_wifi_security_is_accepted_in_any_case(value, expected):
+    assert render.wifi_security(value) == expected
+    with pytest.raises(ValueError):
+        render.wifi_security("wps")

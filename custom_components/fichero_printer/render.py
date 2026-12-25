@@ -86,6 +86,14 @@ def _unescape_token_value(value: str) -> str:
     return _TOKEN_ESCAPE_RE.sub(lambda m: "]" if m.group(1) == "]" else m.group(0), value)
 
 
+def wifi_security(value: str) -> str:
+    """Accept the security in any case ("wpa", "WPA"); QR codes need "WPA"."""
+    for security in WIFI_SECURITY:
+        if str(value).lower() == security.lower():
+            return security
+    raise ValueError(f"Unknown Wi-Fi security: {value}")
+
+
 def wifi_payload(ssid: str, password: str = "", security: str = "WPA", hidden: bool = False) -> str:
     """The text of a Wi-Fi QR code, as phone cameras understand it."""
     if not ssid:

@@ -16,6 +16,8 @@ concurrency:
 
 jobs:
   build:
+    # This fork has no GitHub Pages site to deploy to.
+    if: github.repository != 'chrisch4n/fichero-printer'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

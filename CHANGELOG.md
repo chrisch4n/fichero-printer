@@ -3,6 +3,13 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.6.3 – 2026-12-25
+
+### Changed
+- Wi-Fi security in actions is now `wpa`, `wep` or `nopass`, as Home Assistant
+  requires for translated options. `WPA` and `WEP` keep working.
+- Manifest category, and the brand icon in the expected size.
+
 ## 0.6.2 – 2026-12-25
 
 ### Fixed

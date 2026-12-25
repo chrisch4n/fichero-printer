@@ -144,12 +144,12 @@ print_label:
           type: password
     wifi_security:
       name: Wi-Fi security
-      default: WPA
+      default: wpa
       selector:
         select:
           options:
-            - WPA
-            - WEP
+            - wpa
+            - wep
             - nopass
           translation_key: wifi_security
     wifi_hidden:

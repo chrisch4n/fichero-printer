@@ -113,8 +113,8 @@
     },
     "wifi_security": {
       "options": {
-        "WPA": "WPA2/WPA3",
-        "WEP": "WEP",
+        "wpa": "WPA2/WPA3",
+        "wep": "WEP",
         "nopass": "Open (no password)"
       }
     },

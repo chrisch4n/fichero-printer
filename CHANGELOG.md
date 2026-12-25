@@ -5,6 +5,9 @@ Versions follow the `version` in `custom_components/fichero_printer/manifest.jso
 
 ## 0.9.2 – 2026-12-25
 
+### Changed
+- "Save favorite" and "Print" share a row of their own, on both printers.
+
 ### Fixed
 - Errors of the card appeared a second time in Home Assistant's own message,
   in English. Only the translated one is shown now.

@@ -539,7 +539,8 @@ class FicheroPrinterCard extends HTMLElement {
         .picture .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
         .picture button { padding: 6px 10px; }
         .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-        .spacer { flex: 1; }
+        .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .actions button { justify-content: center; padding: 10px 12px; }
         .stepper { display: inline-flex; align-items: center; border: 1px solid var(--divider-color); border-radius: 999px; }
         .stepper button { background: transparent; padding: 6px 10px; border-radius: 999px; }
         .stepper span { min-width: 2ch; text-align: center; font-weight: 500; }
@@ -637,7 +638,8 @@ class FicheroPrinterCard extends HTMLElement {
           <div class="stepper"><button id="minus" aria-label="-">−</button><span id="copies">1</span><button id="plus" aria-label="+">+</button></div>
           <span class="caption" id="copiesLabel"></span>
           <label class="toggle" id="multilineWrap"><input id="multiline" type="checkbox"> <span id="multilineLabel"></span></label>
-          <span class="spacer"></span>
+        </div>
+        <div class="actions">
           <button id="favorite" class="ghost"><ha-icon icon="mdi:star-outline"></ha-icon><span></span></button>
           <button id="print" class="primary"><ha-icon icon="mdi:printer"></ha-icon><span></span></button>
         </div>

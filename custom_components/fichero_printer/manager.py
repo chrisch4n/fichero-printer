@@ -59,6 +59,8 @@ LABEL_LINK_AGE = 6
 # It counts as off after a minute without advertisements, and as still on (it
 # may not switch off while charging) when it advertises after four minutes.
 SHORTEST_AUTO_OFF = b"\x00\x01"
+# Written back when the printer does not say what it was set to (20 minutes).
+DEFAULT_AUTO_OFF = b"\x00\x14"
 OFF_SILENCE = 60
 OFF_TIMEOUT = 240
 # How often battery and paper are read while connected and idle (seconds).
@@ -189,6 +191,22 @@ def _without_notices(reply: bytes) -> bytes:
         out.append(reply[index])
         index += 1
     return bytes(out)
+
+
+def parse_auto_off(reply: bytes) -> bytes | None:
+    """The idle time in a reply to 10 FF 13 as the two bytes 10 FF 12 takes.
+
+    Documented are two bytes, high byte first; some printers send only the low
+    byte or the minutes as text.
+    """
+    if len(reply) == 2 and not reply.isdigit():
+        return reply
+    if len(reply) == 1:
+        return b"\x00" + reply
+    text = reply.strip(b"\x00\r\n ")
+    if text.isdigit() and int(text) <= 0xFFFF:
+        return int(text).to_bytes(2, "big")
+    return None
 
 
 def a4_raster_bands(raster: bytes, rows: int, bytes_per_row: int, band: int = A4_BAND_ROWS) -> bytes:
@@ -1113,12 +1131,19 @@ class FicheroManager:
 
     async def _read_auto_off(self) -> bytes | None:
         """The printer's idle time as the two bytes it takes back, or None."""
-        reply = _without_notices(await self._request(bytes([0x10, 0xFF, 0x13])))
-        return reply if len(reply) == 2 else None
+        await self._request(bytes([0x10, 0xFF, 0x13]))
+        # The two bytes can arrive as separate packets.
+        await asyncio.sleep(0.2)
+        reply = _without_notices(bytes(self._buffer))
+        value = parse_auto_off(reply)
+        _LOGGER.debug("Automatic switch-off time: reply %s", reply.hex(" ") or "none")
+        return value
 
     async def _write_auto_off(self, value: bytes) -> bool:
-        await self._request(bytes([0x10, 0xFF, 0x12]) + value)
-        return await self._read_auto_off() == value
+        reply = await self._request(bytes([0x10, 0xFF, 0x12]) + value)
+        _LOGGER.debug("Automatic switch-off time set to %s: %s", value.hex(" "), reply.hex(" ") or "no reply")
+        stored = await self._read_auto_off()
+        return stored == value if stored is not None else b"OK" in reply
 
     async def _restore_auto_off(self) -> None:
         """Write back the idle time that async_power_off shortened."""
@@ -1148,10 +1173,9 @@ class FicheroManager:
                     raise HomeAssistantError("The printer is already off or out of reach")
                 await self._connect_to_printer(target)
             current = await self._read_auto_off()
-            if current is None:
-                raise HomeAssistantError("The printer did not report its automatic switch-off time")
             if current != SHORTEST_AUTO_OFF:
-                self._auto_off = current
+                # An earlier value not yet restored is the printer's real one.
+                self._auto_off = self._auto_off or current or DEFAULT_AUTO_OFF
                 # Saved first, so a restart in between cannot lose it.
                 await self._store.async_save(self._stored_data())
                 if not await self._write_auto_off(SHORTEST_AUTO_OFF):

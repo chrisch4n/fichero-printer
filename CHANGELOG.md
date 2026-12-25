@@ -3,6 +3,13 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.7.1 – 2026-12-25
+
+### Fixed
+- "Switch off" failed on a D11s that does not answer the idle time query in the
+  documented two bytes. Other forms are understood now. If the answer stays
+  unclear, the printer is switched off anyway and set to 20 minutes afterwards.
+
 ## 0.7.0 – 2026-12-25
 
 ### Added

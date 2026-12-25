@@ -1063,3 +1063,31 @@ def test_reconnects_only_after_the_printer_was_off(manager_module, session):
         assert not manager._hold and manager._seen_again()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("packets", "restored"),
+    [([b"\x00\x1e"], "001e"), ([b"\x00", b"\x1e"], "001e"), ([b"\x1e"], "001e"), ([b"30"], "001e"),
+     ([b"30\r\n"], "001e"), ([b"\x01\x02\x03"], "0014"), ([], "0014")],
+)
+def test_power_off_understands_other_idle_time_replies(manager_module, session, monkeypatch, packets, restored):
+    manager, _ = session
+    sent = []
+
+    async def write(_uuid, data, response=False):
+        sent.append(bytes(data))
+        if bytes(data) == b"\x10\xff\x13":
+            # Once shortened, this printer answers one minute in its own form.
+            shortened = b"\x10\xff\x12\x00\x01" in sent
+            for packet in ([b"\x01"] if shortened and len(packets) == 1 and packets[0] == b"\x1e" else
+                           [] if shortened else packets):
+                manager._on_notify(None, bytearray(packet))
+        else:
+            manager._on_notify(None, bytearray(b"OK"))
+
+    manager._store.async_save = AsyncMock()
+    manager.client = SimpleNamespace(is_connected=True, write_gatt_char=write, disconnect=AsyncMock())
+    _fast(manager_module, monkeypatch)
+    asyncio.run(manager.async_power_off())
+    assert manager._stored_data()["auto_off"] == restored
+    assert not manager.connected and manager._hold

@@ -7,7 +7,7 @@ const STRINGS = {
     powerOffConfirm: "Really off?",
     powerOffDone: "The printer switches off in about 2 minutes",
     placeholder: "Text for your label, e.g. [mdi:fridge] Milk",
-    labels: "Labels",
+    copies: "Copies",
     multiline: "Multiline",
     multilineHint: "Keep line breaks as typed",
     print: "Print",
@@ -21,6 +21,7 @@ const STRINGS = {
     date: "Date",
     preview: "Preview",
     previewEmpty: "Type something to see the label",
+    previewEmptyA4: "Type something to see the page",
     help: "Icons: [mdi:fridge] or [m3o:kitchen] · QR: [qr:https://…] · Barcode: [barcode:12345] · Emoji work too · An image goes left, or where you write [img]",
     image: "Image",
     alignment: "Alignment",
@@ -53,7 +54,6 @@ const STRINGS = {
     titleA4: "A4 printer",
     placeholderA4: "# Shopping list\n- [ ] Milk\n- [ ] Bread",
     helpA4: "# Heading · - List · - [ ] Checkbox · --- Line · Icons [mdi:fridge], QR [qr:…], barcode [barcode:…] and emoji work too · Images span the page width",
-    copiesA4: "Copies",
     fontSize: "Size",
     pdf: "PDF",
     pdfPages: "Pages, e.g. 1-3",
@@ -81,7 +81,7 @@ const STRINGS = {
     powerOffConfirm: "Wirklich aus?",
     powerOffDone: "Der Drucker geht in etwa 2 Minuten aus",
     placeholder: "Text für dein Etikett, z. B. [mdi:fridge] Milch",
-    labels: "Anzahl",
+    copies: "Anzahl",
     multiline: "Mehrzeilig",
     multilineHint: "Zeilenumbrüche beibehalten",
     print: "Drucken",
@@ -95,6 +95,7 @@ const STRINGS = {
     date: "Datum",
     preview: "Vorschau",
     previewEmpty: "Tippe einen Text, um das Etikett zu sehen",
+    previewEmptyA4: "Tippe einen Text, um die Seite zu sehen",
     help: "Icons: [mdi:fridge] oder [m3o:kitchen] · QR: [qr:https://…] · Barcode: [barcode:12345] · Emojis gehen auch · Ein Bild steht links oder dort, wo du [img] schreibst",
     image: "Bild",
     alignment: "Ausrichtung",
@@ -127,7 +128,6 @@ const STRINGS = {
     titleA4: "A4-Drucker",
     placeholderA4: "# Einkaufsliste\n- [ ] Milch\n- [ ] Brot",
     helpA4: "# Überschrift · - Liste · - [ ] Checkbox · --- Linie · Icons [mdi:fridge], QR [qr:…], Barcode [barcode:…] und Emojis gehen auch · Bilder nehmen die Seitenbreite ein",
-    copiesA4: "Exemplare",
     fontSize: "Größe",
     pdf: "PDF",
     pdfPages: "Seiten, z. B. 1-3",
@@ -934,7 +934,7 @@ class FicheroPrinterCard extends HTMLElement {
     $("label").classList.toggle("page", page);
     $("label").style.aspectRatio = page ? "" : `${state.attributes.label_length_mm || 30} / 14`;
     if (!this._hasContent(this._text)) {
-      image.hidden = true; empty.hidden = false; empty.textContent = t.previewEmpty;
+      image.hidden = true; empty.hidden = false; empty.textContent = page ? t.previewEmptyA4 : t.previewEmpty;
       message.textContent = ""; message.classList.remove("bad");
       return;
     }
@@ -1016,7 +1016,7 @@ class FicheroPrinterCard extends HTMLElement {
     area.rows = a4 ? 6 : 2;
     $("help").textContent = a4 ? t.helpA4 : t.help;
     $("copies").textContent = this._copies;
-    $("copiesLabel").textContent = a4 ? t.copiesA4 : t.labels;
+    $("copiesLabel").textContent = t.copies;
     $("multilineWrap").hidden = a4;
     $("alignV").hidden = a4;
     $("fontRow").hidden = !a4;

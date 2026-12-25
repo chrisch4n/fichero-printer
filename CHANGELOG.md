@@ -3,6 +3,12 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.9.3 – 2026-12-25
+
+### Changed
+- The card names the number of copies the same on both printers, and the empty
+  A4 preview speaks of a page instead of a label.
+
 ## 0.9.2 – 2026-12-25
 
 ### Changed

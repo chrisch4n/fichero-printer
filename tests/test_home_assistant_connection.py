@@ -43,7 +43,7 @@ def manager_module(monkeypatch):
 def session(manager_module):
     target = SimpleNamespace(address="AA:BB:CC:DD:EE:FF", name="FICHERO_test")
     manager_module.bluetooth.async_ble_device_from_address = Mock(return_value=target)
-    manager = manager_module.FicheroManager(Mock(), SimpleNamespace(entry_id="test", data={}))
+    manager = manager_module.FicheroManager(Mock(data={}), SimpleNamespace(entry_id="test", data={}))
     manager._press_switchbot = AsyncMock()
     return manager, target
 
@@ -903,5 +903,51 @@ def test_failed_print_keeps_the_last_print(manager_module, session, monkeypatch)
     _printer(manager, [], status=b"\x04")
     _fast(manager_module, monkeypatch)
     with pytest.raises(manager_module.HomeAssistantError, match="not ready"):
+        asyncio.run(manager.async_print("Milch", 1))
+    assert manager.last_print is None
+
+
+def test_label_waits_for_the_a4_page(manager_module, session, monkeypatch):
+    label, _ = session
+    hass = label.hass
+    hass.async_add_executor_job = AsyncMock(side_effect=lambda func, *args: func(*args))
+    page = manager_module.FicheroManager(hass, SimpleNamespace(entry_id="a4", data={"model": "a4"}))
+    label.entry.runtime_data, page.entry.runtime_data = label, page
+    hass.config_entries.async_entries = Mock(return_value=[label.entry, page.entry])
+    events = []
+
+    async def run():
+        started = asyncio.Event()
+
+        async def a4_job(rasters, copies):
+            events.append("page starts")
+            started.set()
+            await asyncio.sleep(0.05)
+            events.append("page done")
+
+        async def labels(*args):
+            events.append("label")
+
+        page._run_a4_job, label._print_labels = a4_job, labels
+        first = asyncio.create_task(page.async_print("Seite", 1))
+        await started.wait()
+        assert label._paused_for == {"a4"}
+        await asyncio.gather(first, label.async_print("Milch", 1))
+
+    asyncio.run(run())
+    assert events == ["page starts", "page done", "label"]
+    assert not label._paused_for
+
+
+@pytest.mark.parametrize(
+    ("stop", "message"),
+    [(b"\xff\x10\x00\x00\x00\x00", "discarded"), (b"\xff\x04", "out of paper")],
+)
+def test_label_that_did_not_print_is_an_error(manager_module, session, monkeypatch, stop, message):
+    manager, _ = session
+    manager.hass.async_add_executor_job = AsyncMock(side_effect=lambda func, *args: func(*args))
+    _printer(manager, [], stop=stop)
+    _fast(manager_module, monkeypatch)
+    with pytest.raises(manager_module.HomeAssistantError, match=message):
         asyncio.run(manager.async_print("Milch", 1))
     assert manager.last_print is None

@@ -3,6 +3,15 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.6.1 – 2026-12-25
+
+### Fixed
+- With a D11s and an A4 printer, a label sent while a page was printing went
+  out at the same time over the same Bluetooth adapter. Jobs of all Fichero
+  printers now wait for each other.
+- D11s: a label the printer reports as discarded or stopped (no paper, cover
+  open) is now an error instead of a finished print.
+
 ## 0.6.0 – 2026-12-25
 
 ### Added

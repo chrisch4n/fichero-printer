@@ -235,6 +235,11 @@ class FicheroManager:
         return printer_model(self.settings)
 
     @property
+    def _job_lock(self) -> asyncio.Lock:
+        """Shared by all Fichero printers: one job at a time on the adapter."""
+        return self.hass.data.setdefault(f"{DOMAIN}_job_lock", asyncio.Lock())
+
+    @property
     def connected(self) -> bool:
         return self.client is not None and self.client.is_connected
 
@@ -705,6 +710,10 @@ class FicheroManager:
             )
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
+        async with self._job_lock:
+            await self._print_labels(settings, raster, label_rows, copies)
+
+    async def _print_labels(self, settings, raster: bytes, label_rows: int, copies: int) -> None:
         self._hold = False
         if not self.connected:
             await self._wake_and_wait_for_connection()
@@ -724,11 +733,15 @@ class FicheroManager:
                     await self._send(b"\x00" * 12)
                     await self._send(bytes([0x10, 0xFF, 0xFE, 0x01]))
                     header = bytes([0x1D, 0x76, 0x30, 0, BYTES_PER_ROW, 0, label_rows & 0xFF, label_rows >> 8])
+                    self._overrun = False
                     await self._send_chunked(header + raster)
                     await asyncio.sleep(0.5)
                     await self._send(bytes([0x1D, 0x0C]))
                     await asyncio.sleep(0.3)
-                    await self._send(bytes([0x10, 0xFF, 0xFE, 0x45]), True, 60)
+                    reply = await self._send(bytes([0x10, 0xFF, 0xFE, 0x45]), True, 60)
+                    if self._overrun:
+                        raise HomeAssistantError("The printer discarded the label data, please print again")
+                    self._check_stop_reply(_without_notices(reply))
                 self._mark_printed()
                 self._set_status("connected")
                 await self._read_printer_state()
@@ -752,8 +765,8 @@ class FicheroManager:
     async def async_pause_for(self, owner: str) -> None:
         """Leave the Bluetooth adapter to another printer's A4 job.
 
-        The monitor does not reconnect until resume_after; a print request
-        for this printer still connects it.
+        The monitor does not reconnect until resume_after, and a job for this
+        printer waits for the page (_job_lock).
         """
         self._paused_for.add(owner)
         if not self.connected:
@@ -841,14 +854,15 @@ class FicheroManager:
                 rasters.append((frame.height + feed_rows, raster + bytes(feed_rows * (frame.width // 8))))
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
-        peers = self._peers()
-        for peer in peers:
-            await peer.async_pause_for(self.entry.entry_id)
-        try:
-            await self._run_a4_job(rasters, copies)
-        finally:
-            for peer in peers:
-                peer.resume_after(self.entry.entry_id)
+        async with self._job_lock:
+            peers = self._peers()
+            try:
+                for peer in peers:
+                    await peer.async_pause_for(self.entry.entry_id)
+                await self._run_a4_job(rasters, copies)
+            finally:
+                for peer in peers:
+                    peer.resume_after(self.entry.entry_id)
 
     @property
     def _a4_feed_rows(self) -> int:
@@ -1017,6 +1031,10 @@ class FicheroManager:
         The D11s moves to the next label, the A4 printer by the feed set for
         the end of a page. The feed goes out as a print job without a raster.
         """
+        async with self._job_lock:
+            await self._feed()
+
+    async def _feed(self) -> None:
         self._hold = False
         if not self.connected:
             await self._wake_and_wait_for_connection()
@@ -1076,6 +1094,11 @@ class FicheroManager:
         """
         if self.model == MODEL_A4:
             raise HomeAssistantError("The A4 printer uses continuous paper and has no label gap")
+        async with self._job_lock:
+            await self._calibrate_gap()
+        self._notify_calibrated()
+
+    async def _calibrate_gap(self) -> None:
         self._hold = False
         if not self.connected:
             await self._wake_and_wait_for_connection()
@@ -1096,7 +1119,6 @@ class FicheroManager:
             except Exception:
                 self._set_status("disconnected")
                 raise
-        self._notify_calibrated()
 
     def _notify_calibrated(self) -> None:
         """Tell the user to power-cycle the printer after calibrating."""

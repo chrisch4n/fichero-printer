@@ -1,6 +1,7 @@
 """Connection lifecycle regression tests with simulated HA and BLE boundaries."""
 
 import asyncio
+from datetime import datetime
 import importlib.util
 from pathlib import Path
 import sys
@@ -803,3 +804,104 @@ def test_a4_waits_for_the_page_not_for_notices(manager_module, session):
     _a4_link(manager, [], lambda: manager._on_notify(None, bytearray(b"\xfb\x00")))
     with pytest.raises(manager_module.PrinterNoReply):
         asyncio.run(run(0.2))
+
+
+def _fast(manager_module, monkeypatch):
+    real_wait_for = asyncio.wait_for
+
+    async def quick_wait_for(awaitable, timeout):
+        return await real_wait_for(awaitable, min(timeout, 0.05))
+
+    monkeypatch.setattr(manager_module.asyncio, "wait_for", quick_wait_for)
+    monkeypatch.setattr(manager_module.asyncio, "sleep", AsyncMock())
+
+
+def _printer(manager, sent, status=b"\x00", stop=b"\xaa"):
+    replies = {b"\x10\xff\x40": status, b"\x10\xff\xfe\x45": stop}
+
+    async def write(_uuid, data, response=False):
+        sent.append(bytes(data))
+        # The D11s confirms density and paper type with OK.
+        setup = b"OK" if data[:3] in (b"\x10\xff\x10", b"\x10\xff\x84") else None
+        if reply := replies.get(bytes(data), setup):
+            manager._on_notify(None, bytearray(reply))
+
+    manager.client = SimpleNamespace(is_connected=True, write_gatt_char=write)
+    manager._read_printer_state = AsyncMock()
+
+
+@pytest.mark.parametrize("stop", [b"\xaa", None])
+@pytest.mark.parametrize(
+    ("data", "feed"),
+    [
+        ({}, b"\x1d\x0c"),
+        ({"model": "a4", "feed_mm": 30}, b"\x10\xff\xf0\xf0\x00"),
+        ({"model": "a4", "feed_mm": 0}, b"\x10\xff\xf0\xa0\x00"),
+    ],
+)
+def test_feed_advances_without_a_raster(manager_module, session, monkeypatch, data, feed, stop):
+    manager, _ = session
+    manager.entry.data = data
+    sent = []
+    _printer(manager, sent, stop=stop)
+    _fast(manager_module, monkeypatch)
+    asyncio.run(manager.async_feed())
+    assert sent[-3:] == [b"\x10\xff\xfe\x01", feed, b"\x10\xff\xfe\x45"]
+    assert not any(packet.startswith(b"\x1d\x76\x30") for packet in sent)
+    # Feeding is not printing.
+    assert manager.last_print is None
+
+
+def test_feed_without_paper_reports_it_and_stays_connected(manager_module, session, monkeypatch):
+    manager, _ = session
+    sent = []
+    _printer(manager, sent, status=b"\x04")
+    _fast(manager_module, monkeypatch)
+    with pytest.raises(manager_module.HomeAssistantError, match="not ready"):
+        asyncio.run(manager.async_feed())
+    assert sent == [b"\x10\xff\x40"]
+    assert manager.status == "connected"
+
+
+@pytest.mark.parametrize("data", [{}, {"model": "a4"}])
+def test_test_print_records_the_last_print(manager_module, session, monkeypatch, data):
+    manager, _ = session
+    manager.entry.data = data
+    manager.hass.config.language = "de"
+    manager.hass.async_add_executor_job = AsyncMock(side_effect=lambda func, *args: func(*args))
+    sent = []
+    _printer(manager, sent)
+    _fast(manager_module, monkeypatch)
+    util, dt_util = ModuleType("homeassistant.util"), ModuleType("homeassistant.util.dt")
+    util.dt = dt_util
+    dt_util.now = lambda: datetime(2026, 12, 25, 17, 5)
+    monkeypatch.setitem(sys.modules, "homeassistant.util", util)
+    monkeypatch.setitem(sys.modules, "homeassistant.util.dt", dt_util)
+    asyncio.run(manager.async_test_print())
+    assert any(packet.startswith(b"\x1d\x76\x30") for packet in sent)
+    assert manager.last_print is not None and manager.last_print.tzinfo is not None
+    build = manager._store.async_delay_save.call_args.args[0]
+    stored = build()
+
+    manager.last_print = None
+    manager._store.async_load = AsyncMock(return_value=stored)
+    asyncio.run(manager.async_load())
+    assert manager.last_print is not None
+    assert manager._stored_data() == stored
+
+
+def test_old_storage_has_no_last_print(session):
+    manager, _ = session
+    manager._store.async_load = AsyncMock(return_value={"favorites": ["Milch"]})
+    asyncio.run(manager.async_load())
+    assert manager.favorites == ["Milch"] and manager.last_print is None
+
+
+def test_failed_print_keeps_the_last_print(manager_module, session, monkeypatch):
+    manager, _ = session
+    manager.hass.async_add_executor_job = AsyncMock(side_effect=lambda func, *args: func(*args))
+    _printer(manager, [], status=b"\x04")
+    _fast(manager_module, monkeypatch)
+    with pytest.raises(manager_module.HomeAssistantError, match="not ready"):
+        asyncio.run(manager.async_print("Milch", 1))
+    assert manager.last_print is None

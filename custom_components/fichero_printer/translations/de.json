@@ -201,6 +201,12 @@
     "button": {
       "calibrate_gap": {
         "name": "Etikettenlücke einmessen"
+      },
+      "feed": {
+        "name": "Papier vorschieben"
+      },
+      "test_print": {
+        "name": "Testdruck"
       }
     },
     "number": {
@@ -248,6 +254,9 @@
           "printing": "Druckt",
           "calibrating": "Misst Lücke ein"
         }
+      },
+      "last_print": {
+        "name": "Letzter Druck"
       }
     }
   },

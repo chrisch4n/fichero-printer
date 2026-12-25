@@ -11,7 +11,7 @@ from .settings import entry_settings, printer_model, switchbot_entity
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
-    async_add_entities([FicheroStatusSensor(entry), FicheroBatterySensor(entry)])
+    async_add_entities([FicheroStatusSensor(entry), FicheroBatterySensor(entry), FicheroLastPrintSensor(entry)])
 
 
 class FicheroBatterySensor(FicheroEntity, SensorEntity):
@@ -35,6 +35,21 @@ class FicheroBatterySensor(FicheroEntity, SensorEntity):
             level = min(100, max(10, round(self._manager.battery / 10) * 10))
             return "mdi:battery-charging-100" if level == 100 else f"mdi:battery-charging-{level}"
         return None
+
+
+class FicheroLastPrintSensor(FicheroEntity, SensorEntity):
+    """When the last print finished; kept across restarts."""
+
+    _attr_translation_key = "last_print"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_icon = "mdi:clock-check-outline"
+
+    def __init__(self, entry) -> None:
+        super().__init__(entry, "last_print")
+
+    @property
+    def native_value(self):
+        return self._manager.last_print
 
 
 class FicheroStatusSensor(SensorEntity):

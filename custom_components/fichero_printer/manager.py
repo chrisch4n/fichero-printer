@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from datetime import datetime, timezone
 from functools import partial
 import logging
 
@@ -34,6 +35,7 @@ from .const import (
     CONF_OFFSET,
     CONF_POWER_OFF_ON_DISCONNECT,
     CONF_STARTUP_DELAY,
+    DEFAULT_FEED,
     DOMAIN,
     MODEL_A4,
     MODEL_D11S,
@@ -214,6 +216,8 @@ class FicheroManager:
         self.charging: bool | None = None
         self.paper_out: bool | None = None
         self.cover_open: bool | None = None
+        # When the last print finished; kept across restarts.
+        self.last_print: datetime | None = None
         self._last_state_read = 0.0
         self._write_char = WRITE_UUID
         self._notify_char = NOTIFY_UUID
@@ -312,6 +316,21 @@ class FicheroManager:
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
         self.favorites = list(data.get("favorites", []))
+        try:
+            self.last_print = datetime.fromisoformat(data["last_print"])
+        except (KeyError, TypeError, ValueError):
+            self.last_print = None
+
+    def _stored_data(self) -> dict:
+        data: dict = {"favorites": self.favorites}
+        if self.last_print is not None:
+            data["last_print"] = self.last_print.isoformat()
+        return data
+
+    def _mark_printed(self) -> None:
+        """Remember the time of a finished print."""
+        self.last_print = datetime.now(timezone.utc)
+        self._store.async_delay_save(self._stored_data, 1)
 
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
         self._listeners.add(listener)
@@ -710,6 +729,7 @@ class FicheroManager:
                     await self._send(bytes([0x1D, 0x0C]))
                     await asyncio.sleep(0.3)
                     await self._send(bytes([0x10, 0xFF, 0xFE, 0x45]), True, 60)
+                self._mark_printed()
                 self._set_status("connected")
                 await self._read_printer_state()
             except Exception:
@@ -927,6 +947,7 @@ class FicheroManager:
                                 "The printer discarded data: Bluetooth was too fast, raise the transfer pause"
                             )
                         self._check_stop_reply(reply)
+                self._mark_printed()
                 self._set_status("connected")
                 await self._read_printer_state()
             except Exception:
@@ -990,6 +1011,61 @@ class FicheroManager:
         self._last_state_read = asyncio.get_running_loop().time()
         self._notify()
 
+    async def async_feed(self) -> None:
+        """Advance the paper without printing.
+
+        The D11s moves to the next label, the A4 printer by the feed set for
+        the end of a page. The feed goes out as a print job without a raster.
+        """
+        self._hold = False
+        if not self.connected:
+            await self._wake_and_wait_for_connection()
+        async with self._operation_lock:
+            if not self.connected:
+                raise HomeAssistantError("Printer disconnected before feeding")
+            try:
+                status = await self._send(bytes([0x10, 0xFF, 0x40]), True)
+                if not status or status[-1] & 0x56:
+                    raise HomeAssistantError("Printer is not ready (paper, cover, heat, or status error)")
+                if self.model == MODEL_A4:
+                    rows = min(0xFFFF, self._a4_feed_rows or DEFAULT_FEED * DOTS_PER_MM)
+                    paper = bytes([0x10, 0xFF, 0x10, 0x03, 0x01])
+                    feed = bytes([0x10, 0xFF, 0xF0, rows & 0xFF, rows >> 8])
+                else:
+                    paper = bytes([0x10, 0xFF, 0x84, 0])
+                    feed = bytes([0x1D, 0x0C])
+                await self._request(paper, A4_SETUP_PAUSE)
+                await self._send(b"\x00" * 12)
+                await self._request(bytes([0x10, 0xFF, 0xFE, 0x01]), A4_SETUP_PAUSE)
+                await self._send(feed)
+                await asyncio.sleep(0.3)
+                # Without a raster the printer may leave the stop unanswered.
+                self._check_stop_reply(
+                    _without_notices(await self._request(bytes([0x10, 0xFF, 0xFE, 0x45]), 5))
+                )
+                await self._read_printer_state()
+            except HomeAssistantError as err:
+                # Still connected after "no paper" and the like.
+                self._set_status("connected" if self.connected else "disconnected", str(err))
+                raise
+            except Exception:
+                self._set_status("disconnected")
+                raise
+
+    async def async_test_print(self) -> None:
+        """Print a short sample with an icon, umlauts and the time."""
+        from homeassistant.util import dt as dt_util
+
+        german = (self.hass.config.language or "").startswith("de")
+        title = "Testdruck" if german else "Test print"
+        now = dt_util.now()
+        stamp = now.strftime("%d.%m.%Y %H:%M" if german else "%Y-%m-%d %H:%M")
+        if self.model == MODEL_A4:
+            sample = "Umlaute: ä ö ü ß" if german else "Umlauts: ä ö ü ß"
+            await self.async_print(f"# {title}\n[mdi:printer] Fichero A4\n{sample}\n{stamp}", 1)
+        else:
+            await self.async_print(f"[mdi:printer] {title}\n{stamp}", 1, multiline=True)
+
     async def async_calibrate_gap(self) -> None:
         """Re-learn the gap between labels.
 
@@ -1047,7 +1123,7 @@ class FicheroManager:
             # attributes changed. Mutating it in place also changed the list in
             # the previously published state and suppressed dashboard updates.
             self.favorites = [*self.favorites, text]
-            await self._store.async_save({"favorites": self.favorites})
+            await self._store.async_save(self._stored_data())
             self._notify()
 
     async def async_delete_favorite(
@@ -1064,5 +1140,5 @@ class FicheroManager:
         else:
             raise HomeAssistantError("Favorite no longer exists")
         self.favorites = favorites
-        await self._store.async_save({"favorites": self.favorites})
+        await self._store.async_save(self._stored_data())
         self._notify()

@@ -253,6 +253,14 @@ sensors for **Charging**, **Paper out** and **Cover open**. They keep the last
 reading while the printer is off. The card shows the battery level next to the
 connection status.
 
+### Feed, test print and last print
+
+The device page has a **Feed paper** button (next label on the D11s, the feed
+set under **Configure** on the A4 printer) and a **Test print** button that
+prints one sample with the current settings. The **Last print** sensor holds
+the time of the last finished print and keeps it across restarts. The buttons
+connect first when needed.
+
 ### Blank labels
 
 If the printer keeps feeding blank labels (it lost the gap between labels, for

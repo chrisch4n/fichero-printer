@@ -3,6 +3,15 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.6.0 – 2026-12-25
+
+### Added
+- Button "Feed paper": the D11s advances to the next label, the A4 printer
+  feeds by its feed setting (20 mm if that is 0).
+- Button "Test print": one sample with an icon and the time; on the A4 printer
+  also a heading and umlauts.
+- Sensor "Last print": when the last print finished, kept across restarts.
+
 ## 0.5.11 – 2026-12-23
 
 ### Changed

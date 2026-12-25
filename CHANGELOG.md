@@ -3,6 +3,12 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.9.2 – 2026-12-25
+
+### Fixed
+- Errors of the card appeared a second time in Home Assistant's own message,
+  in English. Only the translated one is shown now.
+
 ## 0.9.1 – 2026-12-25
 
 ### Fixed

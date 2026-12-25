@@ -413,7 +413,7 @@ class FicheroPrinterCard extends HTMLElement {
     const entityId = this._labelLengthEntity();
     if (!entityId) return;
     try {
-      await this._hass.callService("number", "set_value", { entity_id: entityId, value: mm });
+      await this._hass.callService("number", "set_value", { entity_id: entityId, value: mm }, undefined, false);
     } catch (error) {
       this._notify(translateError(error?.message || String(error), language(this._hass)));
     }
@@ -441,7 +441,8 @@ class FicheroPrinterCard extends HTMLElement {
     this._busy = true;
     this._update();
     try {
-      await this._hass.callService(domain, service, data);
+      // The card shows the translated error; without "false" Home Assistant adds its own.
+      await this._hass.callService(domain, service, data, undefined, false);
       return true;
     } catch (error) {
       this._notify(translateError(error?.message || String(error), language(this._hass)));

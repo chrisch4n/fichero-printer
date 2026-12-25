@@ -3,6 +3,14 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.8.0 – 2026-12-25
+
+### Added
+- The printer is switched off when nothing was printed for 30 minutes. The
+  connection kept it awake until now. The time is a number entity and a
+  setting under Configure, separate for each printer; 0 leaves it on. It also
+  stays on while charging.
+
 ## 0.7.1 – 2026-12-25
 
 ### Fixed

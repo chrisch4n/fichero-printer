@@ -1091,3 +1091,71 @@ def test_power_off_understands_other_idle_time_replies(manager_module, session, 
     asyncio.run(manager.async_power_off())
     assert manager._stored_data()["auto_off"] == restored
     assert not manager.connected and manager._hold
+
+
+@pytest.mark.parametrize(
+    ("settings", "idle_minutes", "charging", "off"),
+    [({}, 31, False, True), ({}, 29, False, False), ({}, 31, True, False),
+     ({"idle_off_minutes": 0}, 600, False, False), ({"idle_off_minutes": 5}, 6, False, True)],
+)
+def test_idle_printer_is_switched_off(manager_module, session, settings, idle_minutes, charging, off):
+    manager, _ = session
+    manager.entry.data = settings
+    connection, state = _auto_off_printer(manager, [])
+    manager.client = connection
+    manager.charging = charging
+
+    async def run():
+        now = asyncio.get_running_loop().time()
+        manager._last_used = now - idle_minutes * 60
+        manager._last_state_read = now
+        manager._monitor_stop.clear()
+        task = asyncio.create_task(manager._connection_monitor())
+        await asyncio.sleep(0.8)
+        manager._monitor_stop.set()
+        await task
+
+    asyncio.run(run())
+    assert manager.connected is not off
+    assert state["value"] == (b"\x00\x01" if off else b"\x00\x14")
+
+
+def test_jobs_restart_the_idle_time_but_other_printers_do_not(manager_module, session, monkeypatch):
+    manager, target = session
+    manager.hass.async_add_executor_job = AsyncMock(side_effect=lambda func, *args: func(*args))
+    _printer(manager, [])
+    _fast(manager_module, monkeypatch)
+
+    async def run():
+        now = asyncio.get_running_loop().time()
+        manager._last_used = now - 5000
+        await manager.async_print("Milch", 1)
+        assert manager._last_used >= now
+
+        manager._last_used = now - 5000
+        manager.client.disconnect = AsyncMock()
+        await manager.async_pause_for("a4")
+        manager.resume_after("a4")
+        manager_module.establish_connection = AsyncMock(return_value=client())
+        await manager._connect_to_printer(target)
+        assert manager._last_used == now - 5000
+        # Switched on by hand later: counts from the connection.
+        manager.client = None
+        await manager._connect_to_printer(target)
+        assert manager._last_used >= now
+
+    asyncio.run(run())
+
+
+def test_failed_idle_switch_off_keeps_the_connection(manager_module, session):
+    manager, _ = session
+    connection, _state = _auto_off_printer(manager, [], stubborn=True)
+    manager.client = connection
+
+    async def run():
+        now = asyncio.get_running_loop().time()
+        manager._last_used = now - 5000
+        await manager._switch_off_when_idle()
+        assert manager.connected and manager._last_used >= now
+
+    asyncio.run(run())

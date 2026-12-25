@@ -15,11 +15,13 @@ from .const import (
     CONF_DENSITY,
     CONF_FEED,
     CONF_FONT_SIZE,
+    CONF_IDLE_OFF,
     CONF_MARGIN,
     CONF_MODEL,
     DEFAULT_CHUNK_DELAY,
     DEFAULT_FEED,
     DEFAULT_FONT_SIZE,
+    DEFAULT_IDLE_OFF,
     DEFAULT_MARGIN,
     MODEL_D11S,
     MODEL_NAME_HINTS,
@@ -54,6 +56,7 @@ DEFAULTS: dict[str, Any] = {
     CONF_A4_BANDS: "single",
     CONF_A4_FEED: "command",
     CONF_FEED: DEFAULT_FEED,
+    CONF_IDLE_OFF: DEFAULT_IDLE_OFF,
 }
 
 

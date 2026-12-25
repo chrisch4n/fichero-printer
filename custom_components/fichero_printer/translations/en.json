@@ -33,7 +33,8 @@
           "a4_width": "Row width (dots)",
           "feed_mm": "Feed after printing (mm)",
           "a4_bands": "Long pages",
-          "a4_feed": "Feed method"
+          "a4_feed": "Feed method",
+          "idle_off_minutes": "Switch off after (minutes)"
         },
         "data_description": {
           "switchbot_entity": "A switch, button or input button that physically presses the printer's power button. Leave empty if you switch the printer on by hand.",
@@ -51,7 +52,8 @@
           "a4_width": "Width of one printed row. 1648 is the vendor's value, 1632 and 1680 those of the web tool.",
           "feed_mm": "Paper fed after each page so the end can be torn off; 20 mm brings the last line past the tear bar.",
           "a4_bands": "How long pages are sent. The default is the whole page in one piece. The 30 mm bands are there to try if a long page breaks off.",
-          "a4_feed": "How the paper is fed after a page: with the printer's feed command or with blank rows at the end of the page."
+          "a4_feed": "How the paper is fed after a page: with the printer's feed command or with blank rows at the end of the page.",
+          "idle_off_minutes": "Switches the printer off when nothing was printed for this long. 0 leaves it on. It also stays on while charging."
         }
       }
     },
@@ -80,7 +82,8 @@
           "a4_width": "Row width (dots)",
           "feed_mm": "Feed after printing (mm)",
           "a4_bands": "Long pages",
-          "a4_feed": "Feed method"
+          "a4_feed": "Feed method",
+          "idle_off_minutes": "Switch off after (minutes)"
         },
         "data_description": {
           "switchbot_entity": "A switch, button or input button that physically presses the printer's power button. Leave empty if you switch the printer on by hand.",
@@ -98,7 +101,8 @@
           "a4_width": "Width of one printed row. 1648 is the vendor's value, 1632 and 1680 those of the web tool.",
           "feed_mm": "Paper fed after each page so the end can be torn off; 20 mm brings the last line past the tear bar.",
           "a4_bands": "How long pages are sent. The default is the whole page in one piece. The 30 mm bands are there to try if a long page breaks off.",
-          "a4_feed": "How the paper is fed after a page: with the printer's feed command or with blank rows at the end of the page."
+          "a4_feed": "How the paper is fed after a page: with the printer's feed command or with blank rows at the end of the page.",
+          "idle_off_minutes": "Switches the printer off when nothing was printed for this long. 0 leaves it on. It also stays on while charging."
         }
       }
     }
@@ -224,6 +228,9 @@
       },
       "font_size": {
         "name": "Font size"
+      },
+      "idle_off": {
+        "name": "Switch off automatically after"
       }
     },
     "select": {

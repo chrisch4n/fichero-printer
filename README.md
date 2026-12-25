@@ -267,6 +267,11 @@ closed. The previous idle time is restored on the next connection. Switch the
 printer on by hand and it connects again. If it stays on, for example while
 charging, it is connected again after four minutes.
 
+The same happens by itself when nothing was printed for a while: **Switch off
+automatically after** is 30 minutes by default, 0 turns this off. Printing,
+feeding, calibrating and connecting start the time again. The printer stays on
+while it is charging. Prints sent by other integrations are not noticed.
+
 ### Blank labels
 
 If the printer keeps feeding blank labels (it lost the gap between labels, for

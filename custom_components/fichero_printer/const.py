@@ -2,7 +2,7 @@
 
 DOMAIN = "fichero_printer"
 PLATFORMS = ["binary_sensor", "button", "number", "select", "sensor"]
-VERSION = "0.7.1"
+VERSION = "0.8.0"
 
 CONF_ADDRESS = "address"
 CONF_SWITCHBOT_ENTITY = "switchbot_entity"
@@ -22,6 +22,7 @@ CONF_WRITE_MODE = "write_mode"
 CONF_A4_BANDS = "a4_bands"
 CONF_A4_FEED = "a4_feed"
 CONF_FEED = "feed_mm"
+CONF_IDLE_OFF = "idle_off_minutes"
 
 MODEL_D11S = "d11s"
 MODEL_A4 = "a4"
@@ -63,6 +64,9 @@ A4_FEED_MODES = ("command", "rows")
 # Paper fed after an A4 page so that its last row clears the tear bar.
 DEFAULT_FEED = 20
 MAX_FEED = 60
+# Minutes without a job until the printer is switched off; 0 leaves it on.
+DEFAULT_IDLE_OFF = 30
+MAX_IDLE_OFF = 240
 # The A4 printer has five darkness levels, the D11s three.
 DENSITY_LEVELS = {MODEL_D11S: 3, MODEL_A4: 5}
 

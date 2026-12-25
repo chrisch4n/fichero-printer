@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from functools import partial
 import logging
@@ -30,6 +31,7 @@ from .const import (
     CONF_DENSITY,
     CONF_FEED,
     CONF_FONT_SIZE,
+    CONF_IDLE_OFF,
     CONF_LABEL_LENGTH,
     CONF_MARGIN,
     CONF_OFFSET,
@@ -260,6 +262,9 @@ class FicheroManager:
         self._off_since: float | None = None
         # Advertisements up to this moment are from before switching off.
         self._stale_before: float | None = None
+        # Last job or connection, for switching off after a while.
+        self._last_used: float | None = None
+        self._was_paused = False
 
     @property
     def settings(self) -> dict:
@@ -273,6 +278,38 @@ class FicheroManager:
     def _job_lock(self) -> asyncio.Lock:
         """Shared by all Fichero printers: one job at a time on the adapter."""
         return self.hass.data.setdefault(f"{DOMAIN}_job_lock", asyncio.Lock())
+
+    @asynccontextmanager
+    async def _job(self) -> AsyncIterator[None]:
+        """Hold the job lock for one job of this printer."""
+        async with self._job_lock:
+            self.mark_used()
+            try:
+                yield
+            finally:
+                self.mark_used()
+
+    def mark_used(self) -> None:
+        """Start the time until the printer is switched off again."""
+        self._last_used = asyncio.get_running_loop().time()
+
+    def _idle_too_long(self) -> bool:
+        minutes = int(self.settings[CONF_IDLE_OFF])
+        if self.charging:
+            self.mark_used()
+        if minutes <= 0 or self._last_used is None:
+            return False
+        return asyncio.get_running_loop().time() - self._last_used >= minutes * 60
+
+    async def _switch_off_when_idle(self) -> None:
+        if self._job_lock.locked() or not self._idle_too_long():
+            return
+        _LOGGER.debug("Nothing printed for %s min, switching off", self.settings[CONF_IDLE_OFF])
+        try:
+            await self.async_power_off(only_when_idle=True)
+        except Exception as err:  # noqa: BLE001 - tried again after the same time
+            self.mark_used()
+            _LOGGER.warning("Could not switch the idle printer off: %s", err)
 
     @property
     def connected(self) -> bool:
@@ -314,6 +351,7 @@ class FicheroManager:
                         async with self._operation_lock:
                             if self.connected:
                                 await self._read_printer_state()
+                    await self._switch_off_when_idle()
                 elif not self._operation_lock.locked():
                     if self.status != "disconnected":
                         self._set_status("disconnected")
@@ -500,6 +538,10 @@ class FicheroManager:
                 _LOGGER.debug("Fichero printer connected: %s", device)
                 self._remember_address(device.address)
                 self._off_since = self._stale_before = None
+                # Making way for another printer's page is not a use of this one.
+                if not self._was_paused or self._last_used is None:
+                    self.mark_used()
+                self._was_paused = False
                 await self._read_printer_state()
                 await self._restore_auto_off()
                 return
@@ -758,7 +800,7 @@ class FicheroManager:
             )
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
-        async with self._job_lock:
+        async with self._job():
             await self._print_labels(settings, raster, label_rows, copies)
 
     async def _settle_link(self) -> None:
@@ -831,6 +873,7 @@ class FicheroManager:
         if not self.connected:
             return
         _LOGGER.debug("Disconnecting %s while %s prints a page", self.entry.entry_id, owner)
+        self._was_paused = True
         try:
             async with asyncio.timeout(30):
                 await self.async_disconnect(power_off=False)
@@ -913,7 +956,7 @@ class FicheroManager:
                 rasters.append((frame.height + feed_rows, raster + bytes(feed_rows * (frame.width // 8))))
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
-        async with self._job_lock:
+        async with self._job():
             peers = self._peers()
             try:
                 for peer in peers:
@@ -1090,7 +1133,7 @@ class FicheroManager:
         The D11s moves to the next label, the A4 printer by the feed set for
         the end of a page. The feed goes out as a print job without a raster.
         """
-        async with self._job_lock:
+        async with self._job():
             await self._feed()
 
     async def _feed(self) -> None:
@@ -1159,7 +1202,7 @@ class FicheroManager:
         self._auto_off = None
         await self._store.async_save(self._stored_data())
 
-    async def async_power_off(self) -> None:
+    async def async_power_off(self, only_when_idle: bool = False) -> None:
         """Let the printer switch itself off after a minute.
 
         There is no command to switch it off at once. Its idle time is set to
@@ -1167,6 +1210,8 @@ class FicheroManager:
         minute keeps it awake. The next connection restores the idle time.
         """
         async with self._job_lock, self._operation_lock:
+            if only_when_idle and (not self.connected or not self._idle_too_long()):
+                return
             if not self.connected:
                 target = self._visible_printer() if self._off_since is None and self._seen_again() else None
                 if target is None:
@@ -1246,7 +1291,7 @@ class FicheroManager:
         """
         if self.model == MODEL_A4:
             raise HomeAssistantError("The A4 printer uses continuous paper and has no label gap")
-        async with self._job_lock:
+        async with self._job():
             await self._calibrate_gap()
         self._notify_calibrated()
 

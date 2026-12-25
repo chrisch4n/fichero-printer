@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.const import EntityCategory, UnitOfLength
+from homeassistant.const import EntityCategory, UnitOfLength, UnitOfTime
 
 from .const import (
     CONF_FONT_SIZE,
+    CONF_IDLE_OFF,
     CONF_LABEL_LENGTH,
     CONF_MARGIN,
     CONF_OFFSET,
     MAX_FONT_SIZE,
+    MAX_IDLE_OFF,
     MAX_MARGIN,
     MAX_OFFSET_MM,
     MIN_FONT_SIZE,
@@ -21,10 +23,36 @@ from .settings import entry_settings, printer_model
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
+    async_add_entities([FicheroIdleOffNumber(entry)])
     if printer_model(entry_settings(entry)) == MODEL_A4:
         async_add_entities([FicheroMarginNumber(entry), FicheroFontSizeNumber(entry)])
     else:
         async_add_entities([FicheroOffsetNumber(entry), FicheroLabelLengthNumber(entry)])
+
+
+class FicheroIdleOffNumber(FicheroEntity, NumberEntity):
+    """Minutes without a job until the printer is switched off (0 = never)."""
+
+    _attr_translation_key = "idle_off"
+    _attr_icon = "mdi:timer-off-outline"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_native_min_value = 0
+    _attr_native_max_value = MAX_IDLE_OFF
+    _attr_native_step = 5
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, entry) -> None:
+        super().__init__(entry, CONF_IDLE_OFF)
+
+    @property
+    def native_value(self) -> int:
+        return int(self.settings[CONF_IDLE_OFF])
+
+    async def async_set_native_value(self, value: float) -> None:
+        # The new time counts from now.
+        self._manager.mark_used()
+        self._store_setting(CONF_IDLE_OFF, int(round(value)))
 
 
 class FicheroOffsetNumber(FicheroEntity, NumberEntity):

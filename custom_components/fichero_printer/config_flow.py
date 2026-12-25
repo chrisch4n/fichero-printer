@@ -29,6 +29,7 @@ from .const import (
     CONF_DENSITY,
     CONF_FEED,
     CONF_FONT_SIZE,
+    CONF_IDLE_OFF,
     CONF_LABEL_LENGTH,
     CONF_MARGIN,
     CONF_MODEL,
@@ -36,11 +37,13 @@ from .const import (
     CONF_POWER_OFF_ON_DISCONNECT,
     CONF_STARTUP_DELAY,
     CONF_SWITCHBOT_ENTITY,
+    DEFAULT_IDLE_OFF,
     DEFAULT_NAMES,
     DENSITY_LEVELS,
     DOMAIN,
     MAX_FEED,
     MAX_FONT_SIZE,
+    MAX_IDLE_OFF,
     MAX_MARGIN,
     MAX_OFFSET_MM,
     MIN_FONT_SIZE,
@@ -88,6 +91,11 @@ _FEED_SELECTOR = selector.NumberSelector(
 _FONT_SIZE_SELECTOR = selector.NumberSelector(
     selector.NumberSelectorConfig(
         min=MIN_FONT_SIZE, max=MAX_FONT_SIZE, step=1, unit_of_measurement="pt", mode=selector.NumberSelectorMode.BOX
+    )
+)
+_IDLE_OFF_SELECTOR = selector.NumberSelector(
+    selector.NumberSelectorConfig(
+        min=0, max=MAX_IDLE_OFF, step=5, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
     )
 )
 _CHANNEL_SELECTOR = selector.SelectSelector(
@@ -155,6 +163,7 @@ def _settings_schema(current: dict[str, Any], model: str = MODEL_D11S) -> dict:
             vol.Required(CONF_DENSITY, default=str(density)): _DENSITY_SELECTORS[model],
             vol.Required(CONF_OFFSET, default=float(current[CONF_OFFSET])): _OFFSET_SELECTOR,
         })
+    schema[vol.Required(CONF_IDLE_OFF, default=float(current[CONF_IDLE_OFF]))] = _IDLE_OFF_SELECTOR
     schema[vol.Required(
         CONF_POWER_OFF_ON_DISCONNECT, default=bool(current[CONF_POWER_OFF_ON_DISCONNECT])
     )] = bool
@@ -166,6 +175,7 @@ def _clean(user_input: dict[str, Any], model: str = MODEL_D11S) -> dict[str, Any
     data = dict(user_input)
     data[CONF_SWITCHBOT_ENTITY] = (data.get(CONF_SWITCHBOT_ENTITY) or "").strip()
     data[CONF_DENSITY] = int(data[CONF_DENSITY])
+    data[CONF_IDLE_OFF] = int(round(float(data.get(CONF_IDLE_OFF, DEFAULT_IDLE_OFF))))
     if model == MODEL_A4:
         data[CONF_MARGIN] = float(round(float(data[CONF_MARGIN])))
         data[CONF_FONT_SIZE] = int(round(float(data[CONF_FONT_SIZE])))

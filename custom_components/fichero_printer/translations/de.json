@@ -33,7 +33,8 @@
           "a4_width": "Zeilenbreite (Punkte)",
           "feed_mm": "Vorschub nach dem Druck (mm)",
           "a4_bands": "Lange Seiten",
-          "a4_feed": "Art des Vorschubs"
+          "a4_feed": "Art des Vorschubs",
+          "idle_off_minutes": "Ausschalten nach (Minuten)"
         },
         "data_description": {
           "switchbot_entity": "Ein Schalter, Button oder Tasten-Helfer, der die Einschalttaste des Druckers physisch drückt. Leer lassen, wenn du den Drucker von Hand einschaltest.",
@@ -51,7 +52,8 @@
           "a4_width": "Breite einer gedruckten Zeile. 1648 ist der Wert des Herstellers, 1632 und 1680 die des Web-Tools.",
           "feed_mm": "Papier, das nach jeder Seite nachgeschoben wird, damit sich das Ende abreißen lässt; 20 mm bringen die letzte Zeile über die Abrisskante.",
           "a4_bands": "Wie lange Seiten gesendet werden. Standard ist die ganze Seite in einem Stück. Die 30-mm-Streifen sind zum Ausprobieren da, falls eine lange Seite abbricht.",
-          "a4_feed": "Wie das Papier nach einer Seite nachgeschoben wird: mit dem Vorschub-Befehl des Druckers oder mit leeren Zeilen am Seitenende."
+          "a4_feed": "Wie das Papier nach einer Seite nachgeschoben wird: mit dem Vorschub-Befehl des Druckers oder mit leeren Zeilen am Seitenende.",
+          "idle_off_minutes": "Schaltet den Drucker aus, wenn so lange nichts gedruckt wurde. 0 lässt ihn an. Beim Laden bleibt er ebenfalls an."
         }
       }
     },
@@ -80,7 +82,8 @@
           "a4_width": "Zeilenbreite (Punkte)",
           "feed_mm": "Vorschub nach dem Druck (mm)",
           "a4_bands": "Lange Seiten",
-          "a4_feed": "Art des Vorschubs"
+          "a4_feed": "Art des Vorschubs",
+          "idle_off_minutes": "Ausschalten nach (Minuten)"
         },
         "data_description": {
           "switchbot_entity": "Ein Schalter, Button oder Tasten-Helfer, der die Einschalttaste des Druckers physisch drückt. Leer lassen, wenn du den Drucker von Hand einschaltest.",
@@ -98,7 +101,8 @@
           "a4_width": "Breite einer gedruckten Zeile. 1648 ist der Wert des Herstellers, 1632 und 1680 die des Web-Tools.",
           "feed_mm": "Papier, das nach jeder Seite nachgeschoben wird, damit sich das Ende abreißen lässt; 20 mm bringen die letzte Zeile über die Abrisskante.",
           "a4_bands": "Wie lange Seiten gesendet werden. Standard ist die ganze Seite in einem Stück. Die 30-mm-Streifen sind zum Ausprobieren da, falls eine lange Seite abbricht.",
-          "a4_feed": "Wie das Papier nach einer Seite nachgeschoben wird: mit dem Vorschub-Befehl des Druckers oder mit leeren Zeilen am Seitenende."
+          "a4_feed": "Wie das Papier nach einer Seite nachgeschoben wird: mit dem Vorschub-Befehl des Druckers oder mit leeren Zeilen am Seitenende.",
+          "idle_off_minutes": "Schaltet den Drucker aus, wenn so lange nichts gedruckt wurde. 0 lässt ihn an. Beim Laden bleibt er ebenfalls an."
         }
       }
     }
@@ -224,6 +228,9 @@
       },
       "font_size": {
         "name": "Schriftgröße"
+      },
+      "idle_off": {
+        "name": "Automatisch ausschalten nach"
       }
     },
     "select": {

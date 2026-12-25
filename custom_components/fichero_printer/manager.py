@@ -51,6 +51,10 @@ PRINTHEAD_PX = 96
 BYTES_PER_ROW = 12
 # Without a SwitchBot the printer is switched on by hand: give it a moment.
 MANUAL_POWER_TIMEOUT = 15
+# Age a link needs before a label goes out (seconds). Labels sent 0.2 to 0.4 s
+# after connecting lost the first rows or came out blank. Packets are not
+# confirmed, and a new link still negotiates its timing for some seconds.
+LABEL_LINK_AGE = 6
 # How often battery and paper are read while connected and idle (seconds).
 STATE_POLL_INTERVAL = 60
 NAME_PREFIXES = ("FICHERO", "D11s_")
@@ -225,6 +229,7 @@ class FicheroManager:
         self._overrun = False
         self._mtu: int | None = None
         self._paused_for: set[str] = set()
+        self._connected_at: float | None = None
 
     @property
     def settings(self) -> dict:
@@ -449,6 +454,7 @@ class FicheroManager:
                     raise HomeAssistantError("Printer disconnected during notification setup")
                 await self._learn_mtu(client)
                 self.client = client
+                self._connected_at = asyncio.get_running_loop().time()
                 ready = True
                 self._set_status("connected")
                 _LOGGER.debug("Fichero printer connected: %s", device)
@@ -713,10 +719,20 @@ class FicheroManager:
         async with self._job_lock:
             await self._print_labels(settings, raster, label_rows, copies)
 
+    async def _settle_link(self) -> None:
+        """Let a new link settle; one that is old enough prints at once."""
+        if self._connected_at is None:
+            return
+        age = asyncio.get_running_loop().time() - self._connected_at
+        if age < LABEL_LINK_AGE:
+            _LOGGER.debug("Link is %.1f s old, waiting before the label", age)
+            await asyncio.sleep(LABEL_LINK_AGE - age)
+
     async def _print_labels(self, settings, raster: bytes, label_rows: int, copies: int) -> None:
         self._hold = False
         if not self.connected:
             await self._wake_and_wait_for_connection()
+        await self._settle_link()
 
         async with self._operation_lock:
             if not self.connected:
@@ -741,6 +757,7 @@ class FicheroManager:
                     reply = await self._send(bytes([0x10, 0xFF, 0xFE, 0x45]), True, 60)
                     if self._overrun:
                         raise HomeAssistantError("The printer discarded the label data, please print again")
+                    _LOGGER.debug("Label stop reply: %s, packet size %s", reply.hex(" "), self._write_size())
                     self._check_stop_reply(_without_notices(reply))
                 self._mark_printed()
                 self._set_status("connected")

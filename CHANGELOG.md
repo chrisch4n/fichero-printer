@@ -3,6 +3,13 @@
 Changes to the Home Assistant integration `fichero_printer` in this fork.
 Versions follow the `version` in `custom_components/fichero_printer/manifest.json`.
 
+## 0.6.2 – 2026-12-25
+
+### Fixed
+- D11s: a label printed right after connecting, for example after an A4 page,
+  lost its first rows or stayed blank. Labels now wait until the link is 6 s
+  old; on a link that is already up nothing changes.
+
 ## 0.6.1 – 2026-12-25
 
 ### Fixed

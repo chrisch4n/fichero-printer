@@ -951,3 +951,31 @@ def test_label_that_did_not_print_is_an_error(manager_module, session, monkeypat
     with pytest.raises(manager_module.HomeAssistantError, match=message):
         asyncio.run(manager.async_print("Milch", 1))
     assert manager.last_print is None
+
+
+@pytest.mark.parametrize(("age", "waits"), [(0.4, True), (60, False)])
+def test_label_waits_for_a_new_link_to_settle(manager_module, session, monkeypatch, age, waits):
+    manager, _ = session
+    manager.hass.async_add_executor_job = AsyncMock(side_effect=lambda func, *args: func(*args))
+    sent = []
+    _printer(manager, sent)
+    _fast(manager_module, monkeypatch)
+    sleeps = []
+
+    async def sleep(seconds):
+        sleeps.append((seconds, len(sent)))
+
+    monkeypatch.setattr(manager_module.asyncio, "sleep", sleep)
+
+    async def run():
+        manager._connected_at = asyncio.get_running_loop().time() - age
+        await manager.async_print("Milch", 1)
+
+    asyncio.run(run())
+    long = [entry for entry in sleeps if entry[0] > 1]
+    if waits:
+        ((seconds, already_sent),) = long
+        assert 5 < seconds <= 5.6 and already_sent == 0
+    else:
+        assert not long
+    assert manager.last_print is not None
